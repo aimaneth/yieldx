@@ -18,6 +18,28 @@ export const metadata: Metadata = {
   description:
     "Earn delta-neutral funding yield on tokenized stocks. Powered by Elysium Precompiles (EL1Read & ElysiumCoreWriter), Hyperliquid HIP-3, and CoinGecko Pro API.",
   manifest: "/manifest.json",
+  openGraph: {
+    title: "YieldX — 24/7 Tokenized-Stock Basis Vault",
+    description:
+      "Earn delta-neutral funding yield on tokenized stocks, crypto, indices, commodities, and pre-IPO markets. Powered by Elysium Precompiles & CoinGecko Pro.",
+    siteName: "YieldX",
+    type: "website",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "YieldX — 24/7 Delta-Neutral Basis Vaults on Elysium",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "YieldX — 24/7 Tokenized-Stock Basis Vault",
+    description:
+      "Earn delta-neutral funding yield on tokenized stocks across 360+ live markets. Zero price risk.",
+    images: ["/og-image.png"],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
