@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ArrowUpRight, Search, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import {
   CATEGORY_SHORT_LABEL,
   MARKET_CATEGORIES,
@@ -19,6 +19,21 @@ interface ScannerTabProps {
 
 type CategoryFilter = "all" | MarketCategory;
 type SortKey = "oi" | "apr" | "vol" | "basis";
+type PageSize = 15 | 20 | 50;
+
+function buildPageNumbers(current: number, total: number): Array<number | "..."> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const items: Array<number | "..."> = [1];
+  if (current > 3) items.push("...");
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  for (let p = start; p <= end; p++) items.push(p);
+  if (current < total - 2) items.push("...");
+  items.push(total);
+  return items;
+}
 
 function VolatilitySparkline({ candles }: { candles: Array<{ close: number; timestamp: number }> }) {
   if (candles.length < 2) {
@@ -47,7 +62,9 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("oi");
-  const [visibleCount, setVisibleCount] = useState(25);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(20);
+  const tableTopRef = useRef<HTMLDivElement>(null);
 
   const counts = useMemo(() => {
     const map: Record<CategoryFilter, number> = {
@@ -89,8 +106,17 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
     return sorted;
   }, [markets, category, query, sortBy]);
 
-  const visibleMarkets = filtered.slice(0, visibleCount);
-  const remaining = Math.max(0, filtered.length - visibleMarkets.length);
+  const filteredOi = useMemo(
+    () => filtered.reduce((acc, m) => acc + m.openInterestUsd, 0),
+    [filtered]
+  );
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * pageSize;
+  const visibleMarkets = filtered.slice(startIdx, startIdx + pageSize);
+  const endIdx = Math.min(startIdx + pageSize, filtered.length);
+  const pageNumbers = buildPageNumbers(safePage, totalPages);
 
   const topApr = markets.reduce((m, x) => Math.max(m, x.fundingAprPct), 0);
   const totalOi = markets.reduce((acc, x) => acc + x.openInterestUsd, 0);
@@ -98,7 +124,13 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
 
   function selectCategory(next: CategoryFilter) {
     setCategory(next);
-    setVisibleCount(25);
+    setPage(1);
+  }
+
+  function goToPage(next: number) {
+    const clamped = Math.max(1, Math.min(totalPages, next));
+    setPage(clamped);
+    tableTopRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   return (
@@ -160,12 +192,12 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
       </div>
 
       {/* All Perpetual Markets Explorer */}
-      <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
+      <div ref={tableTopRef} className="rounded-2xl bg-surface p-3.5 sm:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
           <div>
             <h2 className="text-sm font-medium text-fg">All Perpetual Markets</h2>
             <p className="mt-0.5 text-[11px] text-fgMuted sm:text-xs">
-              {filtered.length} of {markets.length} live markets across HyperCore &amp; HIP-3 venues
+              {filtered.length} markets · {fmtCompactUsd(filteredOi)} OI
             </p>
           </div>
           <span className="rounded-full bg-inset px-2.5 py-1 text-[10px] text-fgSecondary sm:px-3 sm:text-[11px]">
@@ -173,16 +205,22 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
           </span>
         </div>
 
-        {/* Category Pills + Search + Sort */}
+        {/* Segmented Category Tabs + Search + Sort */}
         <div className="mb-4 space-y-2.5">
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div
+            role="tablist"
+            aria-label="Market categories"
+            className="flex gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={category === "all"}
               onClick={() => selectCategory("all")}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-medium transition ${
                 category === "all"
                   ? "bg-cta text-ctaFg"
-                  : "bg-inset text-fgSecondary hover:bg-elevated hover:text-fg"
+                  : "text-fgSecondary hover:bg-elevated hover:text-fg"
               }`}
             >
               <span>All</span>
@@ -196,11 +234,13 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
                 <button
                   key={c.id}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => selectCategory(c.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-medium transition ${
                     active
                       ? "bg-cta text-ctaFg"
-                      : "bg-inset text-fgSecondary hover:bg-elevated hover:text-fg"
+                      : "text-fgSecondary hover:bg-elevated hover:text-fg"
                   }`}
                 >
                   <span>{c.label}</span>
@@ -220,7 +260,7 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
-                  setVisibleCount(25);
+                  setPage(1);
                 }}
                 placeholder="Search symbol or venue..."
                 className="min-w-0 flex-1 bg-transparent text-xs text-fg placeholder:text-fgMuted outline-none"
@@ -228,7 +268,10 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
               {query && (
                 <button
                   type="button"
-                  onClick={() => setQuery("")}
+                  onClick={() => {
+                    setQuery("");
+                    setPage(1);
+                  }}
                   aria-label="Clear search"
                   className="text-fgMuted hover:text-fg"
                 >
@@ -249,7 +292,10 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
                 <button
                   key={k}
                   type="button"
-                  onClick={() => setSortBy(k)}
+                  onClick={() => {
+                    setSortBy(k);
+                    setPage(1);
+                  }}
                   className={`rounded-lg px-2.5 py-1 text-[10px] font-medium transition ${
                     sortBy === k ? "bg-surface text-fg" : "text-fgMuted hover:text-fg"
                   }`}
@@ -436,15 +482,84 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
           </div>
         )}
 
-        {remaining > 0 && (
-          <div className="mt-4 flex justify-center">
-            <button
-              type="button"
-              onClick={() => setVisibleCount((n) => n + 25)}
-              className="rounded-xl bg-inset px-5 py-2.5 text-xs font-medium text-fg transition hover:bg-elevated"
-            >
-              Show 25 More ({remaining} left)
-            </button>
+        {filtered.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-3 text-[11px] text-fgMuted">
+              <span className="font-mono tabular-nums">
+                Showing <strong className="font-medium text-fg">{startIdx + 1}–{endIdx}</strong> of{" "}
+                <strong className="font-medium text-fg">{filtered.length}</strong>
+              </span>
+              <div className="hidden items-center gap-1 rounded-lg bg-inset p-0.5 sm:inline-flex">
+                {([15, 20, 50] as PageSize[]).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => {
+                      setPageSize(sz);
+                      setPage(1);
+                    }}
+                    className={`rounded-md px-2 py-0.5 font-mono text-[10px] transition ${
+                      pageSize === sz ? "bg-surface text-fg" : "text-fgMuted hover:text-fg"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => goToPage(safePage - 1)}
+                  disabled={safePage <= 1}
+                  aria-label="Previous page"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-inset px-2.5 text-[11px] font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg disabled:opacity-35"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Prev</span>
+                </button>
+
+                <div className="flex items-center gap-1">
+                  {pageNumbers.map((item, idx) =>
+                    item === "..." ? (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="px-1 font-mono text-[11px] text-fgMuted"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => goToPage(item)}
+                        aria-current={item === safePage ? "page" : undefined}
+                        className={`h-8 min-w-[32px] rounded-lg px-2 font-mono text-[11px] font-medium tabular-nums transition ${
+                          item === safePage
+                            ? "bg-cta text-ctaFg"
+                            : "bg-inset text-fgSecondary hover:bg-elevated hover:text-fg"
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => goToPage(safePage + 1)}
+                  disabled={safePage >= totalPages}
+                  aria-label="Next page"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-inset px-2.5 text-[11px] font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg disabled:opacity-35"
+                >
+                  <span className="hidden sm:inline">Next</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
