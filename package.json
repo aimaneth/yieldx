@@ -1,0 +1,10 @@
+{
+  "name": "yieldx-monorepo",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web ci && npm --prefix web run build",
+    "cf:build": "npm --prefix web ci && npm --prefix web run cf:build",
+    "cf:deploy": "npm --prefix web run cf:deploy"
+  }
+}
