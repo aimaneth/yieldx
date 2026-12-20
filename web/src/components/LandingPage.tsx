@@ -60,7 +60,7 @@ export function LandingPage() {
   const topApr = markets.reduce((m, x) => Math.max(m, x.fundingAprPct), 0);
 
   return (
-    <div className="min-h-screen bg-canvas text-fg">
+    <div className="min-h-screen overflow-x-clip bg-canvas text-fg">
       {/* Minimal Sticky Top Nav */}
       <header className="sticky top-0 z-30 bg-canvas/80 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-5">
@@ -152,7 +152,7 @@ export function LandingPage() {
       </header>
 
       {/* Full Bleed Animated Elysium Mythology Dither Hero Stage with Smooth Center Fade */}
-      <section className="relative flex min-h-[78vh] items-center overflow-hidden py-20 sm:min-h-[82vh] sm:py-28">
+      <section className="relative flex min-h-[72vh] items-center overflow-hidden py-16 sm:min-h-[82vh] sm:py-28">
         <DitherBackground variant="hero" />
         {/* Soft center radial fade to highlight the headline cleanly over the temples */}
         <div
@@ -193,7 +193,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <main className="mx-auto max-w-[1200px] space-y-20 px-5 pb-20">
+      <main className="mx-auto max-w-[1200px] space-y-14 px-4 pb-16 sm:space-y-20 sm:px-5 sm:pb-20">
         {/* Live Protocol Telemetry Strip */}
         <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <div className="rounded-2xl bg-surface p-5 sm:p-6">

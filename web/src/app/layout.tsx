@@ -6,6 +6,9 @@ import "./globals.css";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  minimumScale: 1,
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: dark)", color: "#09090b" },
@@ -66,6 +69,12 @@ const themeInitScript = `
       root.classList.remove('light');
       root.classList.add('dark');
     }
+  } catch (e) {}
+  try {
+    var preventZoom = function(e) { e.preventDefault(); };
+    document.addEventListener('gesturestart', preventZoom, { passive: false });
+    document.addEventListener('gesturechange', preventZoom, { passive: false });
+    document.addEventListener('gestureend', preventZoom, { passive: false });
   } catch (e) {}
 })();
 `;

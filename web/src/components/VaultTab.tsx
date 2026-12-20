@@ -718,16 +718,16 @@ export function VaultTab({
       </div>
 
       {/* Calm 2-Column Morpho Layout: Just 2 Focused Modules Left + 1 Sticky Card Right */}
-      <div className="grid items-start gap-5 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-8">
+      <div className="grid min-w-0 items-start gap-4 sm:gap-5 lg:grid-cols-12">
+        <div className="min-w-0 space-y-4 lg:col-span-8">
           {/* Module 1: Hero Vault Summary */}
-          <div className="rounded-2xl bg-surface p-6 sm:p-7">
+          <div className="rounded-2xl bg-surface p-4 sm:p-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-center gap-3.5">
-                <TokenAvatar src={selectedMarket.logoUrl} symbol={selectedMarket.symbol} size={46} />
+              <div className="flex items-center gap-3">
+                <TokenAvatar src={selectedMarket.logoUrl} symbol={selectedMarket.symbol} size={42} />
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-xl font-semibold tracking-tight text-fg">
+                    <h2 className="text-lg font-semibold tracking-tight text-fg sm:text-xl">
                       {selectedMarket.symbol} Basis Vault
                     </h2>
                     <span

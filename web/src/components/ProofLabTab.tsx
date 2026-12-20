@@ -200,7 +200,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
   return (
     <div className="space-y-4">
       {/* WOW: Weekend Rally Auto-Deleverage Replay */}
-      <div className="rounded-2xl bg-surface p-5 sm:p-6 space-y-5">
+      <div className="rounded-2xl bg-surface p-4 sm:p-6 space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="inline-block rounded-full bg-inset px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-fgSecondary">

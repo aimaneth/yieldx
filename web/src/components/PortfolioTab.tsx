@@ -37,65 +37,65 @@ export function PortfolioTab({
   return (
     <div className="space-y-4">
       {/* Portfolio KPI Summary */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl bg-surface p-5 sm:p-6">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+        <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
+          <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
             Portfolio Value
           </div>
-          <div className="mt-2.5 font-mono text-2xl font-medium text-fg tabular-nums sm:text-3xl">
+          <div className="mt-1.5 font-mono text-lg font-medium text-fg tabular-nums sm:mt-2.5 sm:text-3xl">
             {fmtUsd(totalDeposited)}
           </div>
-          <div className="mt-1 text-xs text-fgMuted">
+          <div className="mt-0.5 text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
             {positions.length} active vault{positions.length === 1 ? "" : "s"}
           </div>
         </div>
 
-        <div className="rounded-2xl bg-surface p-5 sm:p-6">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
+        <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
+          <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
             Blended Yield
           </div>
           <div
-            className={`mt-2.5 font-mono text-2xl font-medium tabular-nums sm:text-3xl ${
+            className={`mt-1.5 font-mono text-lg font-medium tabular-nums sm:mt-2.5 sm:text-3xl ${
               blendedApr > 0 ? "text-success" : "text-fg"
             }`}
           >
             {blendedApr > 0 ? "+" : ""}
             {blendedApr.toFixed(2)}%
           </div>
-          <div className="mt-1 font-mono text-xs text-fgMuted">
+          <div className="mt-0.5 font-mono text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
             +{fmtUsd(estHourlyYield, 2)}/hr est.
           </div>
         </div>
 
-        <div className="rounded-2xl bg-surface p-5 sm:p-6">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
+        <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
+          <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
             Est. Yearly Yield
           </div>
-          <div className="mt-2.5 font-mono text-2xl font-medium text-success tabular-nums sm:text-3xl">
+          <div className="mt-1.5 font-mono text-lg font-medium text-success tabular-nums sm:mt-2.5 sm:text-3xl">
             +{fmtUsd(estYearlyYield)}
           </div>
-          <div className="mt-1 text-xs text-fgMuted">Auto-compounded</div>
+          <div className="mt-0.5 text-[11px] text-fgMuted sm:mt-1 sm:text-xs">Auto-compounded</div>
         </div>
 
-        <div className="rounded-2xl bg-surface p-5 sm:p-6">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
+        <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
+          <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
             Net Price Risk
           </div>
           <div
-            className={`mt-2.5 font-mono text-2xl font-medium tabular-nums sm:text-3xl ${
+            className={`mt-1.5 font-mono text-lg font-medium tabular-nums sm:mt-2.5 sm:text-3xl ${
               totalUnhedged === 0 ? "text-success" : "text-danger"
             }`}
           >
             {fmtUsd(totalUnhedged)}
           </div>
-          <div className="mt-1 text-xs text-fgMuted">
+          <div className="mt-0.5 text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
             {totalUnhedged === 0 ? "Fully hedged" : "Partial fill open"}
           </div>
         </div>
       </div>
 
       {/* Positions Grid */}
-      <div className="rounded-2xl bg-surface p-5 sm:p-6">
+      <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-medium text-fg">Active Positions</h2>
@@ -137,7 +137,7 @@ export function PortfolioTab({
               return (
                 <div
                   key={pos.coin}
-                  className="flex flex-col justify-between gap-4 rounded-2xl bg-inset p-5"
+                  className="flex flex-col justify-between gap-4 rounded-2xl bg-inset p-4 sm:p-5"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -147,7 +147,7 @@ export function PortfolioTab({
                           {pos.symbol} Basis Vault
                         </div>
                         <div className="font-mono text-[11px] text-fgMuted">
-                          {pos.shares.toLocaleString()} eb{pos.symbol}
+                          {pos.shares.toLocaleString()} yx{pos.symbol}
                         </div>
                       </div>
                     </div>

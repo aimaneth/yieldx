@@ -151,7 +151,7 @@ export function YieldXApp() {
   ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-fg">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-fg">
       <Header
         data={data}
         loading={loading}
@@ -163,7 +163,7 @@ export function YieldXApp() {
         onInstallPwa={promptInstall}
       />
 
-      <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-5 px-4 pb-36 pt-4 sm:px-5 md:pb-10 md:pt-6">
+      <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-4 px-3.5 pb-36 pt-3 sm:space-y-5 sm:px-5 md:pb-10 md:pt-6">
         {/* Desktop Segmented Navigation + Live Telemetry */}
         <div className="hidden items-center justify-between gap-4 md:flex">
           <div className="inline-flex gap-1 rounded-2xl bg-surface p-1.5">

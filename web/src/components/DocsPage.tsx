@@ -171,7 +171,7 @@ export function DocsPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-canvas text-fg">
+    <div className="min-h-screen overflow-x-clip bg-canvas text-fg">
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-30 bg-canvas/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-5">
@@ -229,7 +229,7 @@ export function DocsPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1200px] px-5 py-8 sm:py-12">
+      <main className="mx-auto max-w-[1200px] px-4 py-6 sm:px-5 sm:py-12">
         {/* Mobile Jump Pills */}
         <div className="mb-6 flex gap-2 overflow-x-auto no-scrollbar pb-1 lg:hidden">
           {SECTIONS.map((s) => (
@@ -273,7 +273,7 @@ export function DocsPage() {
           {/* Right Documentation Content */}
           <article className="min-w-0 space-y-6 lg:col-span-9">
             {/* Title Block */}
-            <div className="rounded-2xl bg-surface p-6 sm:p-8">
+            <div className="rounded-2xl bg-surface p-4 sm:p-8">
               <span className="rounded-md bg-inset px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-fgSecondary">
                 Developer Reference · v1.0
               </span>
@@ -287,7 +287,7 @@ export function DocsPage() {
             </div>
 
             {/* 1. Overview */}
-            <section id="overview" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+            <section id="overview" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-4 sm:p-8">
               <h2 className="text-xl font-semibold tracking-tight text-fg">Overview &amp; Architecture</h2>
               <p className="text-sm leading-relaxed text-fgSecondary">
                 YieldX is a delta neutral ERC 4626 basis vault built on Elysium (100 ms blocks,
