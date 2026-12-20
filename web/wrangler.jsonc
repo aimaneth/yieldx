@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "yieldx",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-06-15",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "ELYSIUM_TESTNET_RPC": "https://testnet-rpc.elysium.kinetiq.xyz",
+    "ELYSIUM_MAINNET_RPC": "https://rpc.elysium.kinetiq.xyz"
+  }
+}

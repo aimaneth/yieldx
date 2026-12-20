@@ -1,0 +1,322 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Briefcase, FlaskConical, Radar, Vault } from "lucide-react";
+import type { Hip3Market } from "@/lib/hyperliquid";
+import {
+  loadPortfolio,
+  savePortfolio,
+  type ActivityItem,
+  type PortfolioState,
+  type VaultPosition,
+} from "@/lib/portfolio";
+import { GuideModal } from "./GuideModal";
+import { Header } from "./Header";
+import { PortfolioTab } from "./PortfolioTab";
+import { ProofLabTab } from "./ProofLabTab";
+import { ScannerTab } from "./ScannerTab";
+import { TokenAvatar } from "./TokenAvatar";
+import { VaultTab } from "./VaultTab";
+import { useWallet } from "./WalletContext";
+import type { MarketsPayload } from "./types";
+import { usePwa } from "./usePwa";
+import { useTheme } from "./useTheme";
+
+type TabId = "vault" | "scanner" | "portfolio" | "proof";
+
+export function YieldXApp() {
+  const searchParams = useSearchParams();
+  const { theme, toggleTheme } = useTheme();
+  const { canInstall, promptInstall } = usePwa();
+  const { address } = useWallet();
+
+  const [data, setData] = useState<MarketsPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabId>("vault");
+  const [selectedCoin, setSelectedCoin] = useState<string>("HYPE");
+  const [depositUsd, setDepositUsd] = useState<number>(50_000);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const [portfolio, setPortfolio] = useState<PortfolioState>({ positions: {}, activities: [] });
+
+  // Hydrate ?vault= param
+  useEffect(() => {
+    const v = searchParams.get("vault");
+    if (v) {
+      setSelectedCoin(v);
+      setTab("vault");
+    }
+  }, [searchParams]);
+
+  // Scope portfolio per connected / watched wallet address
+  useEffect(() => {
+    setPortfolio(loadPortfolio(address));
+  }, [address]);
+
+  function updatePortfolio(updater: (prev: PortfolioState) => PortfolioState) {
+    setPortfolio((prev) => {
+      const next = updater(prev);
+      savePortfolio(next, address);
+      return next;
+    });
+  }
+
+  function recordDeposit(pos: VaultPosition, activity: ActivityItem) {
+    updatePortfolio((prev) => ({
+      positions: { ...prev.positions, [pos.coin]: pos },
+      activities: [activity, ...prev.activities].slice(0, 40),
+    }));
+  }
+
+  function recordWithdraw(coin: string, redeemAmt: number, activity: ActivityItem) {
+    updatePortfolio((prev) => {
+      const existing = prev.positions[coin];
+      const nextPositions = { ...prev.positions };
+      if (existing) {
+        const remaining = Math.max(0, existing.shares - redeemAmt);
+        if (remaining === 0) {
+          delete nextPositions[coin];
+        } else {
+          const ratio = remaining / existing.shares;
+          nextPositions[coin] = {
+            ...existing,
+            shares: remaining,
+            depositedUsd: remaining,
+            spotUsd: Math.round(existing.spotUsd * ratio),
+            shortUsd: Math.round(existing.shortUsd * ratio),
+            unhedgedUsd: Math.round(existing.unhedgedUsd * ratio),
+            updatedAt: new Date().toISOString(),
+          };
+        }
+      }
+      return {
+        positions: nextPositions,
+        activities: [activity, ...prev.activities].slice(0, 40),
+      };
+    });
+  }
+
+  function recordActivity(activity: ActivityItem) {
+    updatePortfolio((prev) => ({
+      ...prev,
+      activities: [activity, ...prev.activities].slice(0, 40),
+    }));
+  }
+
+  function clearPortfolio() {
+    const empty = { positions: {}, activities: [] };
+    setPortfolio(empty);
+    savePortfolio(empty, address);
+  }
+
+  const loadMarkets = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/markets", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as MarketsPayload;
+      setData(json);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load market data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMarkets();
+    const id = setInterval(loadMarkets, 30_000);
+    return () => clearInterval(id);
+  }, [loadMarkets]);
+
+  const selectedMarket: Hip3Market | undefined =
+    data?.hyperliquid.markets.find((m) => m.coin === selectedCoin) ?? data?.hyperliquid.markets[0];
+
+  const activePositionsCount = Object.values(portfolio.positions).filter((p) => p.shares > 0).length;
+
+  const tabs: Array<{ id: TabId; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }> = [
+    { id: "vault", label: "Vaults", shortLabel: "Vaults", icon: <Vault className="h-4 w-4 md:h-3.5 md:w-3.5" /> },
+    { id: "scanner", label: "Markets", shortLabel: "Markets", icon: <Radar className="h-4 w-4 md:h-3.5 md:w-3.5" /> },
+    {
+      id: "portfolio",
+      label: "Portfolio",
+      shortLabel: "Portfolio",
+      icon: <Briefcase className="h-4 w-4 md:h-3.5 md:w-3.5" />,
+      badge: activePositionsCount > 0 ? activePositionsCount : undefined,
+    },
+    { id: "proof", label: "Risk & Proof", shortLabel: "Proof", icon: <FlaskConical className="h-4 w-4 md:h-3.5 md:w-3.5" /> },
+  ];
+
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas text-fg">
+      <Header
+        data={data}
+        loading={loading}
+        onRefresh={loadMarkets}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onOpenGuide={() => setGuideOpen(true)}
+        canInstallPwa={canInstall}
+        onInstallPwa={promptInstall}
+      />
+
+      <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-5 px-4 pb-36 pt-4 sm:px-5 md:pb-10 md:pt-6">
+        {/* Desktop Segmented Navigation + Live Telemetry */}
+        <div className="hidden items-center justify-between gap-4 md:flex">
+          <div className="inline-flex gap-1 rounded-2xl bg-surface p-1.5">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition ${
+                  tab === t.id
+                    ? "bg-cta text-ctaFg"
+                    : "text-fgSecondary hover:bg-inset hover:text-fg"
+                }`}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+                {t.badge && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                      tab === t.id ? "bg-ctaFg/15 text-ctaFg" : "bg-elevated text-fg"
+                    }`}
+                  >
+                    {t.badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {data && (
+            <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-fgMuted tabular-nums">
+              <span className="inline-flex items-center gap-1.5">
+                <TokenAvatar src={data.coingecko.tokenLogos?.hype} symbol="HYPE" size={16} />
+                HYPE{" "}
+                <strong className="font-medium text-fg">
+                  ${data.coingecko.referencePrices.hypeUsd.toFixed(2)}
+                </strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <TokenAvatar src={data.coingecko.tokenLogos?.whype} symbol="WHYPE" size={16} />
+                WHYPE{" "}
+                <strong className="font-medium text-fg">
+                  ${data.coingecko.referencePrices.whypeUsd.toFixed(2)}
+                </strong>
+              </span>
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <div
+            className="rounded-2xl p-4 text-xs text-danger"
+            style={{ backgroundColor: "var(--danger-bg)" }}
+          >
+            Error loading live feeds: {error}
+          </div>
+        )}
+
+        {!data && loading ? (
+          <div className="grid gap-4 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-8">
+              <div className="h-44 animate-pulse rounded-2xl bg-surface" />
+              <div className="h-56 animate-pulse rounded-2xl bg-surface" />
+            </div>
+            <div className="hidden h-96 animate-pulse rounded-2xl bg-surface lg:col-span-4 lg:block" />
+          </div>
+        ) : (
+          data && (
+            <>
+              {tab === "vault" && selectedMarket && (
+                <VaultTab
+                  data={data}
+                  selectedMarket={selectedMarket}
+                  onSelectTicker={setSelectedCoin}
+                  depositUsd={depositUsd}
+                  onDepositChange={setDepositUsd}
+                  walletAddress={address}
+                  position={portfolio.positions[selectedMarket.coin]}
+                  onRecordDeposit={recordDeposit}
+                  onRecordWithdraw={recordWithdraw}
+                  onRecordActivity={recordActivity}
+                />
+              )}
+              {tab === "scanner" && (
+                <ScannerTab
+                  data={data}
+                  onSelectMarket={(m) => {
+                    setSelectedCoin(m.coin);
+                    setTab("vault");
+                  }}
+                />
+              )}
+              {tab === "portfolio" && (
+                <PortfolioTab
+                  data={data}
+                  portfolio={portfolio}
+                  onManageVault={(coin) => {
+                    setSelectedCoin(coin);
+                    setTab("vault");
+                  }}
+                  onClearPortfolio={clearPortfolio}
+                />
+              )}
+              {tab === "proof" && <ProofLabTab data={data} />}
+            </>
+          )
+        )}
+      </main>
+
+      <footer className="hidden py-8 text-center text-[11px] text-fgMuted md:block">
+        YieldX · Elysium Precompiles ·{" "}
+        <a
+          href="https://www.coingecko.com/en/api"
+          target="_blank"
+          rel="noreferrer"
+          className="text-fgSecondary transition hover:text-fg"
+        >
+          Data by CoinGecko API
+        </a>
+      </footer>
+
+      {/* Mobile Native Bottom Navigation Bar */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 bg-surface/95 backdrop-blur-lg pb-safe md:hidden">
+        <div className="grid grid-cols-4 px-2 pt-2">
+          {tabs.map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`relative flex flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium transition ${
+                  active ? "text-fg" : "text-fgMuted"
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-10 items-center justify-center rounded-full transition ${
+                    active ? "bg-cta text-ctaFg" : ""
+                  }`}
+                >
+                  {t.icon}
+                </span>
+                <span>{t.shortLabel}</span>
+                {t.badge && (
+                  <span className="absolute right-4 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-success px-1 font-mono text-[9px] font-semibold text-white dark:text-canvas">
+                    {t.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+    </div>
+  );
+}

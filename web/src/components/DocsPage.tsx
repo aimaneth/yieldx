@@ -1,0 +1,581 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  ExternalLink,
+  Moon,
+  Sun,
+  Wallet,
+} from "lucide-react";
+import { ELYSIUM_MAINNET, ELYSIUM_TESTNET } from "@/lib/elysium";
+import { MobileNavDrawer } from "./MobileNavDrawer";
+import { useWallet } from "./WalletContext";
+import { useTheme } from "./useTheme";
+import { YieldXLogo } from "./YieldXLogo";
+
+const SECTIONS = [
+  { id: "overview", label: "Overview" },
+  { id: "contracts", label: "Smart Contracts" },
+  { id: "precompiles", label: "Precompile Adapters" },
+  { id: "coingecko", label: "CoinGecko Risk Engine" },
+  { id: "api", label: "REST API Reference" },
+  { id: "keeper", label: "Keeper & Deployment" },
+  { id: "networks", label: "Networks & Addresses" },
+] as const;
+
+function CodeBlock({ code, lang = "bash" }: { code: string; lang?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  function copy() {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  }
+
+  return (
+    <div className="overflow-hidden rounded-2xl bg-code">
+      <div className="flex items-center justify-between px-4 py-2.5 text-[10px] font-mono uppercase tracking-wider text-fgMuted">
+        <span>{lang}</span>
+        <button
+          onClick={copy}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1 text-[10px] font-sans font-medium normal-case tracking-normal text-fgSecondary transition hover:bg-elevated hover:text-fg"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3 w-3 text-success" />
+              Copied
+            </>
+          ) : (
+            <>
+              <Copy className="h-3 w-3" />
+              Copy
+            </>
+          )}
+        </button>
+      </div>
+      <pre className="overflow-x-auto px-4 pb-4 font-mono text-[11px] leading-relaxed text-fg">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+const EL1READ_CODE = `interface IEL1Read {
+    struct MarketSnapshot {
+        uint256 markPx;              // 1e8 USD
+        uint256 oraclePx;            // 1e8 USD
+        uint256 spotPx;              // 1e8 USD
+        uint256 depthWithin25BpsUsd; // 1e6 USDC
+        int256  flowImbalanceBps;    // -10_000..+10_000
+        uint256 expectedSlippageBps;
+        uint64  hcBlockHeight;       // attested HyperCore block
+        uint64  hcTimestamp;         // unix seconds
+    }
+
+    struct AccountPosition {
+        int256  sizeContracts;       // negative = short
+        uint256 entryPx;             // 1e8 USD
+        uint256 marginRatioBps;      // 10_000 = 100%
+        int256  unrealizedPnlUsd;    // 1e6 USDC
+        uint64  hcBlockHeight;
+        uint64  hcTimestamp;
+    }
+
+    function getMarketSnapshot(uint32 assetId) external view returns (MarketSnapshot memory);
+    function getAccountPosition(uint32 assetId, address account) external view returns (AccountPosition memory);
+}`;
+
+const COREWRITER_CODE = `interface IElysiumCoreWriter {
+    struct OrderIntent {
+        uint32  assetId;
+        bool    isBuy;
+        bool    reduceOnly;
+        uint256 notionalUsd;         // 1e6 USDC
+        uint256 limitPx;             // 1e8 USD
+        uint256 maxSlippageBps;
+    }
+
+    function bindAccount(address hyperCoreAccount, address registrar) external;
+    function depositCallbackGasEscrow() external payable;
+    function emitOrderIntent(OrderIntent calldata intent) external returns (uint256 nonce);
+    function callbackGasEscrow(address dapp) external view returns (uint256);
+}
+
+interface IHyperCoreCallback {
+    function onHyperCoreOrderResult(
+        uint256 nonce,
+        bool    filled,
+        uint256 filledNotionalUsd,
+        uint256 avgFillPx,
+        uint8   statusCode
+    ) external;
+}`;
+
+const SWAP_CODE = `// When Elysium publishes /docs/el1read in the ArbOS upgrade:
+vault.setAdapters(officialEL1ReadAdapter, officialCoreWriterAdapter);`;
+
+const DEPLOY_CODE = `# 1. Run unit + fuzz tests (12/12 passing)
+cd contracts
+forge test -vvv
+
+# 2. Deploy to Elysium Testnet (99801) & auto-update web/.env.local
+.\\deploy-testnet.ps1 -PrivateKey "0xYOUR_TESTNET_PRIVATE_KEY"
+
+# 3. Run the autonomous keeper in dry-run mode (no key needed)
+cd ..
+node keeper/keeper.mjs --coin HYPE --dry-run
+
+# 4. Run the keeper live against your deployed vault
+$env:KEEPER_PRIVATE_KEY="0xYOUR_KEEPER_KEY"
+node keeper/keeper.mjs --coin HYPE --live`;
+
+const CURL_CODE = `# Live HIP-3 & HYPE markets + CoinGecko Elysium pools
+curl http://localhost:3000/api/markets
+
+# Real Hyperliquid historical funding backtest (500 hrs)
+curl "http://localhost:3000/api/backtest?coin=HYPE&deposit=50000&days=21"
+
+# Live Elysium Testnet/Mainnet + HyperCore account state
+curl "http://localhost:3000/api/account?address=0x0000000000000000000000000000000000000001"
+
+# Evaluate on-chain vault decision engine
+curl -X POST http://localhost:3000/api/simulate \\
+  -H "Content-Type: application/json" \\
+  -d '{"ticker":"xyz:NVDA","depositUsd":100000,"hcDepth25BpsUsd":60000}'`;
+
+export function DocsPage() {
+  const { theme, toggleTheme } = useTheme();
+  const { address, isVerified, openModal } = useWallet();
+  const [activeId, setActiveId] = useState<string>("overview");
+
+  useEffect(() => {
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActiveId(entry.target.id);
+          }
+        }
+      },
+      { rootMargin: "-20% 0px -65% 0px", threshold: 0.05 }
+    );
+    for (const s of SECTIONS) {
+      const el = document.getElementById(s.id);
+      if (el) obs.observe(el);
+    }
+    return () => obs.disconnect();
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-canvas text-fg">
+      {/* Sticky Top Header */}
+      <header className="sticky top-0 z-30 bg-canvas/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-5">
+          <div className="flex items-center gap-2.5">
+            <MobileNavDrawer activePath="/docs" buttonClassName="sm:hidden" />
+            <Link href="/" className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cta text-ctaFg">
+                <YieldXLogo className="h-4 w-4" />
+              </div>
+              <span className="text-[15px] font-semibold tracking-tight text-fg">YieldX</span>
+            </Link>
+            <span className="rounded-md bg-surface px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-fgMuted">
+              Docs
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className="rounded-xl bg-surface p-2 text-fgSecondary transition hover:bg-elevated hover:text-fg"
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <button
+              onClick={openModal}
+              className="hidden items-center gap-1.5 rounded-xl bg-surface px-3 py-2 text-xs font-medium text-fg transition hover:bg-elevated sm:inline-flex"
+            >
+              {address ? (
+                <>
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isVerified ? "bg-success" : "bg-fgSecondary"
+                    }`}
+                  />
+                  <span className="font-mono">
+                    {address.slice(0, 6)}…{address.slice(-4)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Wallet className="h-3.5 w-3.5 text-fgMuted" />
+                  Connect
+                </>
+              )}
+            </button>
+            <Link
+              href="/app"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-cta px-4 py-2 text-xs font-medium text-ctaFg transition hover:bg-ctaHover"
+            >
+              Vaults
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1200px] px-5 py-8 sm:py-12">
+        {/* Mobile Jump Pills */}
+        <div className="mb-6 flex gap-2 overflow-x-auto no-scrollbar pb-1 lg:hidden">
+          {SECTIONS.map((s) => (
+            <a
+              key={s.id}
+              href={`#${s.id}`}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                activeId === s.id ? "bg-cta text-ctaFg" : "bg-surface text-fgSecondary"
+              }`}
+            >
+              {s.label}
+            </a>
+          ))}
+        </div>
+
+        <div className="grid items-start gap-8 lg:grid-cols-12">
+          {/* Left Sticky Sidebar TOC */}
+          <aside className="hidden lg:sticky lg:top-24 lg:col-span-3 lg:block">
+            <div className="rounded-2xl bg-surface p-4">
+              <div className="mb-3 px-3 text-[10px] font-medium uppercase tracking-wider text-fgMuted">
+                Documentation
+              </div>
+              <nav className="space-y-1">
+                {SECTIONS.map((s) => (
+                  <a
+                    key={s.id}
+                    href={`#${s.id}`}
+                    className={`block rounded-xl px-3 py-2 text-xs font-medium transition ${
+                      activeId === s.id
+                        ? "bg-cta text-ctaFg"
+                        : "text-fgSecondary hover:bg-inset hover:text-fg"
+                    }`}
+                  >
+                    {s.label}
+                  </a>
+                ))}
+              </nav>
+            </div>
+          </aside>
+
+          {/* Right Documentation Content */}
+          <article className="min-w-0 space-y-6 lg:col-span-9">
+            {/* Title Block */}
+            <div className="rounded-2xl bg-surface p-6 sm:p-8">
+              <span className="rounded-md bg-inset px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-fgSecondary">
+                Developer Reference · v1.0
+              </span>
+              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
+                YieldX Technical Documentation
+              </h1>
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-fgSecondary">
+                Complete architecture, smart contract specifications, precompile adapter interfaces,
+                CoinGecko Pro risk rules, REST API endpoints, and Elysium deployment instructions.
+              </p>
+            </div>
+
+            {/* 1. Overview */}
+            <section id="overview" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-tight text-fg">Overview &amp; Architecture</h2>
+              <p className="text-sm leading-relaxed text-fgSecondary">
+                YieldX is a delta neutral ERC 4626 basis vault built on Elysium (100 ms blocks,
+                native HYPE gas). Depositors provide <code className="font-mono text-fg">USDC</code>{" "}
+                and receive auto compounding receipt shares (e.g.{" "}
+                <code className="font-mono text-fg">yxHYPE</code>,{" "}
+                <code className="font-mono text-fg">yxNVDA</code>). Capital splits across two
+                offsetting legs:
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-inset p-4">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Leg 01 · Spot</div>
+                  <div className="mt-1.5 text-sm font-medium text-fg">Elysium DEX</div>
+                  <p className="mt-1 text-xs text-fgSecondary">
+                    Buys WHYPE or tokenized stock sized by CoinGecko pool reserves.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-inset p-4">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Leg 02 · Perp</div>
+                  <div className="mt-1.5 text-sm font-medium text-fg">HyperCore 1× Short</div>
+                  <p className="mt-1 text-xs text-fgSecondary">
+                    Emits trade only intent via ElysiumCoreWriter with callback escrow.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-inset p-4">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Yield · Risk</div>
+                  <div className="mt-1.5 text-sm font-medium text-fg">Hourly Funding</div>
+                  <p className="mt-1 text-xs text-fgSecondary">
+                    Paid by leveraged longs; price swings cancel out to $0 delta.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* 2. Smart Contracts */}
+            <section id="contracts" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-tight text-fg">Smart Contracts</h2>
+              <p className="text-sm leading-relaxed text-fgSecondary">
+                Zero dependency Solidity <code className="font-mono text-fg">0.8.24</code> contracts
+                located under <code className="font-mono text-fg">contracts/src/</code>. Hardened
+                with swappable <code className="font-mono text-fg">ISpotRouter</code>,{" "}
+                <code className="font-mono text-fg">YieldXVaultFactory</code>, mark-to-market
+                live NAV, ERC-4626 virtual share offset anti-inflation math, oracle-anchored spot
+                slippage floors, ERC-7540 async redemption queues (
+                <code className="font-mono text-fg">requestRedeem</code> /{" "}
+                <code className="font-mono text-fg">fulfillRedemptions</code> /{" "}
+                <code className="font-mono text-fg">claimRedeem</code>),{" "}
+                <code className="font-mono text-fg">retryUnhedgedDelta()</code>,{" "}
+                <code className="font-mono text-fg">unwindPosition()</code>, 2-step ownership,
+                pause guards, and a 10% performance fee routed to treasury. Verified by unit,
+                stateless fuzz, exploit-regression, and stateful Foundry invariant tests.
+              </p>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-separate border-spacing-y-1.5 text-left text-xs">
+                  <thead>
+                    <tr className="text-[10px] font-medium uppercase tracking-wider text-fgMuted">
+                      <th className="px-3 py-1.5">Parameter</th>
+                      <th className="px-3 py-1.5">Default</th>
+                      <th className="px-3 py-1.5">Enforcement / Revert Error</th>
+                    </tr>
+                  </thead>
+                  <tbody className="font-mono text-[11px]">
+                    {[
+                      ["maxFreshnessAgeSec", "5 s", "StalePrecompileData()"],
+                      ["maxPriceDivergenceBps", "150 bps (1.5%)", "SequencerPriceDivergence(actual, max)"],
+                      ["minBasisNormalBps", "10 bps", "BasisBelowThreshold(actual, req)"],
+                      ["minBasisWeekendBps", "25 bps", "BasisBelowThreshold(actual, req)"],
+                      ["maxSlippageBps", "50 bps", "SlippageTooHigh(actual, max) (HyperCore limit)"],
+                      ["maxSpotSlippageBps", "350 bps", "Oracle-anchored AMM swap slippage floor"],
+                      ["cgSpotPoolCapBps", "500 bps (5%)", "Caps Leg 1 to 5% of Elysium pool"],
+                      ["hcDepthCapBps", "2500 bps (25%)", "Caps Leg 2 to 25% of ±25bps depth"],
+                      ["minMarginRatioBps", "1500 bps (15%)", "Triggers checkAndDeleverage()"],
+                      ["minCallbackEscrowWei", "0.001 HYPE", "InsufficientCallbackEscrow(cur, req)"],
+                    ].map(([p, d, e]) => (
+                      <tr key={p} className="bg-row">
+                        <td className="rounded-l-xl px-3 py-2.5 text-fg">{p}</td>
+                        <td className="px-3 py-2.5 text-fgSecondary">{d}</td>
+                        <td className="rounded-r-xl px-3 py-2.5 font-sans text-fgMuted">{e}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="rounded-xl bg-inset p-4 text-xs leading-relaxed text-fgSecondary">
+                <strong className="text-fg">Async Callback Idempotency:</strong>{" "}
+                <code className="font-mono text-fg">onHyperCoreOrderResult</code> is callable solely
+                by <code className="font-mono text-fg">coreWriter</code> and records every settled{" "}
+                <code className="font-mono text-fg">nonce</code> in{" "}
+                <code className="font-mono text-fg">processedNonces</code>. Any replay reverts{" "}
+                <code className="font-mono text-danger">DuplicateCallbackNonce(nonce)</code>.
+              </div>
+            </section>
+
+            {/* 3. Precompile Adapters */}
+            <section id="precompiles" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-tight text-fg">
+                Precompile Adapters (EL1Read &amp; ElysiumCoreWriter)
+              </h2>
+              <p className="text-sm leading-relaxed text-fgSecondary">
+                Because Elysium ships <code className="font-mono text-fg">EL1Read</code> and{" "}
+                <code className="font-mono text-fg">ElysiumCoreWriter</code> in its upcoming ArbOS
+                upgrade, the vault interacts exclusively through clean adapter interfaces. Upgrade in
+                one owner transaction once <code className="font-mono text-fg">/docs/el1read</code>{" "}
+                publishes.
+              </p>
+
+              <CodeBlock code={EL1READ_CODE} lang="solidity · IEL1Read.sol" />
+              <CodeBlock code={COREWRITER_CODE} lang="solidity · IElysiumCoreWriter.sol" />
+              <CodeBlock code={SWAP_CODE} lang="solidity · adapter swap" />
+            </section>
+
+            {/* 4. CoinGecko Risk Engine */}
+            <section id="coingecko" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-tight text-fg">
+                CoinGecko Pro Risk Engine
+              </h2>
+              <p className="text-sm leading-relaxed text-fgSecondary">
+                All CoinGecko Pro calls run strictly server side using{" "}
+                <code className="font-mono text-fg">COINGECKO_API_KEY</code> (never exposed to the
+                browser). Every endpoint drives a load bearing on chain decision:
+              </p>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-separate border-spacing-y-1.5 text-left text-xs">
+                  <thead>
+                    <tr className="text-[10px] font-medium uppercase tracking-wider text-fgMuted">
+                      <th className="px-3 py-1.5">Endpoint</th>
+                      <th className="px-3 py-1.5">Decision Powered</th>
+                    </tr>
+                  </thead>
+                  <tbody className="font-mono text-[11px]">
+                    {[
+                      [
+                        "GET /onchain/networks/elysium/pools?page=1&include=dex,base_token,quote_token",
+                        "Computes the 5% Spot Leg Liquidity Cap and resolves token logos.",
+                      ],
+                      [
+                        "GET /onchain/networks/elysium/dexes",
+                        "Discovers all 10 indexed Elysium DEX venues (incl. Uniswap v4, Aero, Ramses, Montra).",
+                      ],
+                      [
+                        "GET /coins/markets?vs_currency=usd&ids=hyperliquid,kinetiq-wrapped-hype,usd-coin",
+                        "Independent reference price for the Sequencer Divergence Circuit Breaker + core logos.",
+                      ],
+                      [
+                        "GET /onchain/networks/elysium/pools/{poolId}/ohlcv/hour?aggregate=1&limit=24",
+                        "Calculates 1h and 24h realized volatility to dynamically widen the basis hurdle.",
+                      ],
+                      [
+                        "GET /onchain/networks/elysium/pools/{poolId}/trades",
+                        "Feeds live Elysium buy/sell flow ratio and recent trade tape.",
+                      ],
+                    ].map(([ep, desc]) => (
+                      <tr key={ep} className="bg-row">
+                        <td className="rounded-l-xl px-3 py-2.5 text-fg break-all">{ep}</td>
+                        <td className="rounded-r-xl px-3 py-2.5 font-sans text-fgSecondary">
+                          {desc}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="rounded-xl bg-inset p-4 text-xs leading-relaxed text-fgSecondary">
+                <strong className="text-fg">Elysium API Notes:</strong> Uniswap v4 pool IDs are
+                66 character <code className="font-mono text-fg">bytes32</code> hex strings treated
+                as opaque IDs. Montra pools return{" "}
+                <code className="font-mono text-fg">is_honeypot: &quot;unknown&quot;</code>, so the
+                engine never filters with <code className="font-mono text-fg">no_honeypot</code>.
+              </div>
+            </section>
+
+            {/* 5. REST API Reference */}
+            <section id="api" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-tight text-fg">REST API Reference</h2>
+              <p className="text-sm text-fgSecondary">
+                Next.js App Router endpoints powering live data, backtests, wallet verification, and
+                risk simulation.
+              </p>
+              <CodeBlock code={CURL_CODE} lang="bash · curl" />
+            </section>
+
+            {/* 6. Keeper & Deployment */}
+            <section id="keeper" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-tight text-fg">
+                Autonomous Keeper &amp; Testnet Deployment
+              </h2>
+              <p className="text-sm leading-relaxed text-fgSecondary">
+                The keeper script (<code className="font-mono text-fg">keeper/keeper.mjs</code>)
+                combines CoinGecko Pro and Hyperliquid data into live signed risk feed updates. Run
+                with <code className="font-mono text-fg">--dry-run</code> first to inspect live
+                guard decisions with zero private keys.
+              </p>
+              <CodeBlock code={DEPLOY_CODE} lang="powershell" />
+            </section>
+
+            {/* 7. Networks & Contract Registry */}
+            <section id="networks" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-tight text-fg">
+                Networks &amp; Canonical Addresses
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2 rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-semibold text-fg">Elysium Testnet (99801)</div>
+                  <div className="font-mono text-[11px] text-fgSecondary break-all">
+                    {ELYSIUM_TESTNET.rpcUrl}
+                  </div>
+                  <div className="flex gap-4 pt-1">
+                    <a
+                      href={ELYSIUM_TESTNET.explorerUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-fg hover:underline"
+                    >
+                      Explorer <ExternalLink className="h-3 w-3" />
+                    </a>
+                    <a
+                      href={ELYSIUM_TESTNET.faucetUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-fg hover:underline"
+                    >
+                      Faucet <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="space-y-2 rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-semibold text-fg">Elysium Mainnet (99901)</div>
+                  <div className="font-mono text-[11px] text-fgSecondary break-all">
+                    {ELYSIUM_MAINNET.rpcUrl}
+                  </div>
+                  <a
+                    href={ELYSIUM_MAINNET.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 pt-1 text-fg hover:underline"
+                  >
+                    Explorer <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-separate border-spacing-y-1.5 text-left text-xs">
+                  <thead>
+                    <tr className="text-[10px] font-medium uppercase tracking-wider text-fgMuted">
+                      <th className="px-3 py-1.5">Token (Mainnet 99901)</th>
+                      <th className="px-3 py-1.5">Contract Address</th>
+                      <th className="px-3 py-1.5 text-right">Decimals</th>
+                    </tr>
+                  </thead>
+                  <tbody className="font-mono text-[11px]">
+                    {[
+                      ["WHYPE", "0xbA876237B0F021A6c6D852d6c26E107997cC5E81", "18"],
+                      ["USDC", "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65", "6"],
+                      ["KNTQ", "0xe45a355d9e9cAd2aD85F2d03E3eE3102A036acF0", "18"],
+                    ].map(([sym, addr, dec]) => (
+                      <tr key={sym} className="bg-row">
+                        <td className="rounded-l-xl px-3 py-2.5 font-sans font-medium text-fg">
+                          {sym}
+                        </td>
+                        <td className="px-3 py-2.5 text-fgSecondary break-all">{addr}</td>
+                        <td className="rounded-r-xl px-3 py-2.5 text-right text-fgMuted">{dec}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </article>
+        </div>
+      </main>
+
+      <footer className="py-8 text-center text-[11px] text-fgMuted">
+        YieldX ·{" "}
+        <a
+          href="https://www.coingecko.com/en/api"
+          target="_blank"
+          rel="noreferrer"
+          className="text-fgSecondary hover:text-fg"
+        >
+          Data by CoinGecko API
+        </a>
+      </footer>
+    </div>
+  );
+}
