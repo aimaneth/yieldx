@@ -45,6 +45,11 @@ export function LandingPage() {
   }, []);
 
   const markets = data?.hyperliquid.markets ?? [];
+  const simCoins = ["HYPE", "BTC", "xyz:NVDA", "xyz:SP500", "xyz:GOLD", "xyz:TSLA"];
+  const simChoices = simCoins
+    .map((c) => markets.find((m) => m.coin === c))
+    .filter((m): m is NonNullable<typeof m> => Boolean(m));
+  const simList = simChoices.length >= 4 ? simChoices : markets.slice(0, 6);
   const simMarket = markets.find((m) => m.coin === simCoin) ?? markets[0];
   const simApr = Math.max(simMarket?.fundingAprPct ?? 12.5, 0);
   const legUsd = simDeposit / 2;
@@ -254,7 +259,7 @@ export function LandingPage() {
               </div>
 
               <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                {markets.slice(0, 6).map((m) => (
+                {simList.map((m) => (
                   <button
                     key={m.coin}
                     onClick={() => setSimCoin(m.coin)}
@@ -462,7 +467,8 @@ export function LandingPage() {
               <div>
                 <h2 className="text-2xl font-semibold tracking-tight text-fg">Live Vaults</h2>
                 <p className="mt-1 text-xs text-fgSecondary">
-                  Tap any market to open its vault directly.
+                  Explore {markets.length} live markets across stocks, crypto, indices, commodities,
+                  and pre IPO.
                 </p>
               </div>
               <Link
@@ -473,7 +479,22 @@ export function LandingPage() {
               </Link>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-              {markets.map((m) => (
+              {(() => {
+                const picks = [
+                  "HYPE",
+                  "BTC",
+                  "ETH",
+                  "SOL",
+                  "xyz:NVDA",
+                  "xyz:TSLA",
+                  "xyz:XYZ100",
+                  "xyz:SP500",
+                  "xyz:GOLD",
+                  "xyz:ANT",
+                ]
+                  .map((c) => markets.find((m) => m.coin === c))
+                  .filter((m): m is NonNullable<typeof m> => Boolean(m));
+                return (picks.length >= 6 ? picks : markets.slice(0, 10)).map((m) => (
                 <Link
                   key={m.coin}
                   href={`/app?vault=${encodeURIComponent(m.coin)}`}
@@ -504,7 +525,8 @@ export function LandingPage() {
                     </span>
                   </div>
                 </Link>
-              ))}
+                ));
+              })()}
             </div>
           </section>
         )}

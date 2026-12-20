@@ -1,7 +1,13 @@
 "use client";
 
-import { ArrowUpRight } from "lucide-react";
-import type { Hip3Market } from "@/lib/hyperliquid";
+import { useMemo, useState } from "react";
+import { ArrowUpRight, Search, X } from "lucide-react";
+import {
+  CATEGORY_SHORT_LABEL,
+  MARKET_CATEGORIES,
+  type Hip3Market,
+  type MarketCategory,
+} from "@/lib/hyperliquid";
 import { DottedAreaChart } from "./DottedAreaChart";
 import { PoolPairAvatar, TokenAvatar } from "./TokenAvatar";
 import { fmtCompactUsd, fmtUsd, shortHash, type MarketsPayload } from "./types";
@@ -10,6 +16,9 @@ interface ScannerTabProps {
   data: MarketsPayload;
   onSelectMarket: (market: Hip3Market) => void;
 }
+
+type CategoryFilter = "all" | MarketCategory;
+type SortKey = "oi" | "apr" | "vol" | "basis";
 
 function VolatilitySparkline({ candles }: { candles: Array<{ close: number; timestamp: number }> }) {
   if (candles.length < 2) {
@@ -35,9 +44,62 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
   const markets = data.hyperliquid.markets;
   const cg = data.coingecko;
 
+  const [category, setCategory] = useState<CategoryFilter>("all");
+  const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState<SortKey>("oi");
+  const [visibleCount, setVisibleCount] = useState(25);
+
+  const counts = useMemo(() => {
+    const map: Record<CategoryFilter, number> = {
+      all: markets.length,
+      stocks: 0,
+      crypto: 0,
+      indices: 0,
+      commodities: 0,
+      preipo: 0,
+    };
+    for (const m of markets) {
+      map[m.category] = (map[m.category] ?? 0) + 1;
+    }
+    return map;
+  }, [markets]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = markets.filter((m) => {
+      if (category !== "all" && m.category !== category) return false;
+      if (q) {
+        return (
+          m.symbol.toLowerCase().includes(q) ||
+          m.coin.toLowerCase().includes(q) ||
+          m.dex.toLowerCase().includes(q) ||
+          CATEGORY_SHORT_LABEL[m.category].toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (sortBy === "apr") return b.fundingAprPct - a.fundingAprPct;
+      if (sortBy === "vol") return b.dayNtlVlm - a.dayNtlVlm;
+      if (sortBy === "basis") return Math.abs(b.basisBps) - Math.abs(a.basisBps);
+      return b.openInterestUsd - a.openInterestUsd;
+    });
+    return sorted;
+  }, [markets, category, query, sortBy]);
+
+  const visibleMarkets = filtered.slice(0, visibleCount);
+  const remaining = Math.max(0, filtered.length - visibleMarkets.length);
+
   const topApr = markets.reduce((m, x) => Math.max(m, x.fundingAprPct), 0);
   const totalOi = markets.reduce((acc, x) => acc + x.openInterestUsd, 0);
   const hurdleBps = data.regime.minBasisHurdleBps + Math.round(cg.realizedVol1hBps / 10);
+
+  function selectCategory(next: CategoryFilter) {
+    setCategory(next);
+    setVisibleCount(25);
+  }
 
   return (
     <div className="space-y-4">
@@ -74,7 +136,7 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
 
         <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
           <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
-            HIP-3 Stock OI
+            Total Market OI
           </div>
           <div className="mt-1.5 font-mono text-lg font-medium tracking-tight text-fg tabular-nums sm:mt-2.5 sm:text-3xl">
             {fmtCompactUsd(totalOi)}
@@ -97,21 +159,109 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
         </div>
       </div>
 
-      {/* HIP-3 Markets: Compact Table on Mobile, Full 8-Column Table on Desktop */}
+      {/* All Perpetual Markets Explorer */}
       <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
           <div>
-            <h2 className="text-sm font-medium text-fg">Hyperliquid HIP-3 Perpetuals</h2>
+            <h2 className="text-sm font-medium text-fg">All Perpetual Markets</h2>
             <p className="mt-0.5 text-[11px] text-fgMuted sm:text-xs">
-              Live mark/oracle basis, hourly funding APR, and 20-level L2 depth
+              {filtered.length} of {markets.length} live markets across HyperCore &amp; HIP-3 venues
             </p>
           </div>
           <span className="rounded-full bg-inset px-2.5 py-1 text-[10px] text-fgSecondary sm:px-3 sm:text-[11px]">
-            {data.hyperliquid.cached ? "Cached 10s" : "Live"}
+            {data.hyperliquid.cached ? "Cached 12s" : "Live"}
           </span>
         </div>
 
-        {/* Compact Mobile Table */}
+        {/* Category Pills + Search + Sort */}
+        <div className="mb-4 space-y-2.5">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button
+              type="button"
+              onClick={() => selectCategory("all")}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
+                category === "all"
+                  ? "bg-cta text-ctaFg"
+                  : "bg-inset text-fgSecondary hover:bg-elevated hover:text-fg"
+              }`}
+            >
+              <span>All</span>
+              <span className={`font-mono text-[10px] ${category === "all" ? "opacity-75" : "text-fgMuted"}`}>
+                {counts.all}
+              </span>
+            </button>
+            {MARKET_CATEGORIES.map((c) => {
+              const active = category === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => selectCategory(c.id)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
+                    active
+                      ? "bg-cta text-ctaFg"
+                      : "bg-inset text-fgSecondary hover:bg-elevated hover:text-fg"
+                  }`}
+                >
+                  <span>{c.label}</span>
+                  <span className={`font-mono text-[10px] ${active ? "opacity-75" : "text-fgMuted"}`}>
+                    {counts[c.id]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-inset px-3 py-2 sm:max-w-xs">
+              <Search className="h-3.5 w-3.5 shrink-0 text-fgMuted" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setVisibleCount(25);
+                }}
+                placeholder="Search symbol or venue..."
+                className="min-w-0 flex-1 bg-transparent text-xs text-fg placeholder:text-fgMuted outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Clear search"
+                  className="text-fgMuted hover:text-fg"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 rounded-xl bg-inset p-1">
+              {(
+                [
+                  ["oi", "OI"],
+                  ["apr", "APR"],
+                  ["vol", "Vol"],
+                  ["basis", "Basis"],
+                ] as Array<[SortKey, string]>
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setSortBy(k)}
+                  className={`rounded-lg px-2.5 py-1 text-[10px] font-medium transition ${
+                    sortBy === k ? "bg-surface text-fg" : "text-fgMuted hover:text-fg"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Compact 3-Column Mobile Table (no arrow icon, entire row tappable) */}
         <div className="-mx-1 overflow-x-auto px-1 md:hidden">
           <table className="w-full border-separate border-spacing-y-1 text-left">
             <thead>
@@ -122,7 +272,7 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {markets.map((m) => (
+              {visibleMarkets.map((m) => (
                 <tr
                   key={m.coin}
                   onClick={() => onSelectMarket(m)}
@@ -134,18 +284,16 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
                       <div className="min-w-0">
                         <div className="flex items-center gap-1">
                           <span className="text-xs font-semibold text-fg">{m.symbol}</span>
-                          <span className="text-[9px] font-mono uppercase text-fgMuted">
-                            {m.dex}
-                          </span>
+                          <span className="text-[9px] uppercase text-fgMuted">{m.dex}</span>
                         </div>
                         <div className="font-mono text-[10px] text-fgMuted">
-                          OI {fmtCompactUsd(m.openInterestUsd)}
+                          {CATEGORY_SHORT_LABEL[m.category]} · OI {fmtCompactUsd(m.openInterestUsd)}
                         </div>
                       </div>
                     </div>
                   </td>
                   <td className="px-2 py-2.5 text-right font-mono">
-                    <div className="text-[11px] text-fg">{fmtUsd(m.markPx, 2)}</div>
+                    <div className="text-[11px] text-fg">{fmtUsd(m.markPx, m.markPx < 1 ? 4 : 2)}</div>
                     <div
                       className={`text-[10px] ${
                         m.basisBps > 0
@@ -173,7 +321,7 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
                       {m.fundingAprPct.toFixed(2)}%
                     </div>
                     <div className="text-[10px] text-fgMuted">
-                      ±25 {fmtCompactUsd(m.l2?.depth25BpsUsd ?? 0)}
+                      Vol {fmtCompactUsd(m.dayNtlVlm)}
                     </div>
                   </td>
                 </tr>
@@ -191,41 +339,48 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
                 <th className="px-3 py-2 text-right">Mark / Oracle</th>
                 <th className="px-3 py-2 text-right">Basis</th>
                 <th className="px-3 py-2 text-right">Funding APR</th>
+                <th className="px-3 py-2 text-right">Open Interest</th>
+                <th className="px-3 py-2 text-right">24h Vol</th>
                 <th className="px-3 py-2 text-right">±25bps Depth</th>
-                <th className="px-3 py-2 text-right">Flow</th>
-                <th className="px-3 py-2 text-right">Slip ($50K)</th>
                 <th className="px-4 py-2 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="font-mono tabular-nums">
-              {markets.map((m) => {
+              {visibleMarkets.map((m) => {
                 const depth = m.l2?.depth25BpsUsd ?? 0;
-                const slip50k = m.l2?.slippage50kBps ?? 0;
-                const imbal = m.l2?.flowImbalanceBps ?? 0;
                 return (
-                  <tr key={m.coin} className="bg-row transition hover:bg-rowHover">
-                    <td className="rounded-l-xl px-4 py-3.5 font-sans">
+                  <tr
+                    key={m.coin}
+                    onClick={() => onSelectMarket(m)}
+                    className="cursor-pointer bg-row transition hover:bg-rowHover"
+                  >
+                    <td className="rounded-l-xl px-4 py-3 font-sans">
                       <div className="flex items-center gap-3">
                         <TokenAvatar src={m.logoUrl} symbol={m.symbol} size={28} />
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-medium text-fg">{m.symbol}</span>
-                            <span className="rounded-md bg-elevated px-1.5 py-0.5 font-mono text-[10px] uppercase text-fgSecondary">
+                            <span className="rounded-md bg-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase text-fgSecondary">
                               {m.dex}
                             </span>
+                            <span className="rounded-md bg-inset px-1.5 py-0.5 text-[9px] text-fgMuted">
+                              {CATEGORY_SHORT_LABEL[m.category]}
+                            </span>
                           </div>
-                          <div className="mt-0.5 text-[11px] text-fgMuted">
-                            OI {fmtCompactUsd(m.openInterestUsd)} · Vol {fmtCompactUsd(m.dayNtlVlm)}
+                          <div className="mt-0.5 text-[10px] text-fgMuted">
+                            {m.mainnetReady ? "Mainnet Ready · WHYPE" : m.coin}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-3.5 text-right">
-                      <div className="text-fg">{fmtUsd(m.markPx, 2)}</div>
-                      <div className="text-[10px] text-fgMuted">{fmtUsd(m.oraclePx, 2)}</div>
+                    <td className="px-3 py-3 text-right">
+                      <div className="text-fg">{fmtUsd(m.markPx, m.markPx < 1 ? 4 : 2)}</div>
+                      <div className="text-[10px] text-fgMuted">
+                        {fmtUsd(m.oraclePx, m.oraclePx < 1 ? 4 : 2)}
+                      </div>
                     </td>
                     <td
-                      className={`px-3 py-3.5 text-right font-medium ${
+                      className={`px-3 py-3 text-right font-medium ${
                         m.basisBps > 0
                           ? "text-success"
                           : m.basisBps < 0
@@ -237,7 +392,7 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
                       {Math.abs(m.basisBps).toFixed(2)} bps
                     </td>
                     <td
-                      className={`px-3 py-3.5 text-right font-medium ${
+                      className={`px-3 py-3 text-right font-medium ${
                         m.fundingAprPct > 0
                           ? "text-success"
                           : m.fundingAprPct < 0
@@ -248,26 +403,20 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
                       {m.fundingAprPct > 0 ? "+" : ""}
                       {m.fundingAprPct.toFixed(2)}%
                     </td>
-                    <td className="px-3 py-3.5 text-right text-fgSecondary">
-                      {depth > 0 ? fmtCompactUsd(depth) : "—"}
+                    <td className="px-3 py-3 text-right text-fg">{fmtCompactUsd(m.openInterestUsd)}</td>
+                    <td className="px-3 py-3 text-right text-fgSecondary">
+                      {fmtCompactUsd(m.dayNtlVlm)}
                     </td>
-                    <td
-                      className={`px-3 py-3.5 text-right ${
-                        imbal > 0 ? "text-success" : imbal < 0 ? "text-danger" : "text-fgMuted"
-                      }`}
-                    >
-                      {m.l2 ? `${imbal > 0 ? "+" : ""}${imbal}` : "—"}
+                    <td className="px-3 py-3 text-right text-fgSecondary">
+                      {depth > 0 ? fmtCompactUsd(depth) : "On click"}
                     </td>
-                    <td
-                      className={`px-3 py-3.5 text-right ${
-                        slip50k > 50 ? "font-medium text-danger" : "text-fgSecondary"
-                      }`}
-                    >
-                      {m.l2 ? `${slip50k.toFixed(1)} bps` : "—"}
-                    </td>
-                    <td className="rounded-r-xl px-4 py-3.5 text-right font-sans">
+                    <td className="rounded-r-xl px-4 py-3 text-right font-sans">
                       <button
-                        onClick={() => onSelectMarket(m)}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectMarket(m);
+                        }}
                         className="inline-flex items-center gap-1 rounded-lg bg-cta px-3 py-1.5 text-[11px] font-medium text-ctaFg transition hover:bg-ctaHover"
                       >
                         Open Vault
@@ -280,6 +429,24 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
             </tbody>
           </table>
         </div>
+
+        {filtered.length === 0 && (
+          <div className="rounded-xl bg-inset py-10 text-center text-xs text-fgMuted">
+            No markets match your filter.
+          </div>
+        )}
+
+        {remaining > 0 && (
+          <div className="mt-4 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((n) => n + 25)}
+              className="rounded-xl bg-inset px-5 py-2.5 text-xs font-medium text-fg transition hover:bg-elevated"
+            >
+              Show 25 More ({remaining} left)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Bottom 2-Column Modular Grid */}
@@ -311,7 +478,7 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
                 {cg.pools.slice(0, 8).map((p) => (
                   <tr key={p.poolId} className="bg-row">
                     <td className="rounded-l-xl px-2.5 py-2 font-sans">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex min-w-0 items-center gap-2">
                         <PoolPairAvatar
                           baseSrc={p.baseLogoUrl}
                           baseSymbol={p.baseSymbol}

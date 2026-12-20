@@ -1,3 +1,27 @@
+export type MarketCategory = "stocks" | "crypto" | "indices" | "commodities" | "preipo";
+
+export interface MarketCategoryMeta {
+  id: MarketCategory;
+  label: string;
+  shortLabel: string;
+}
+
+export const MARKET_CATEGORIES: MarketCategoryMeta[] = [
+  { id: "stocks", label: "Stocks", shortLabel: "Stock" },
+  { id: "crypto", label: "Crypto", shortLabel: "Crypto" },
+  { id: "indices", label: "Indices & ETFs", shortLabel: "Index" },
+  { id: "commodities", label: "Commodities & FX", shortLabel: "Macro" },
+  { id: "preipo", label: "Pre-IPO & AI", shortLabel: "Pre-IPO" },
+];
+
+export const CATEGORY_SHORT_LABEL: Record<MarketCategory, string> = {
+  stocks: "Stock",
+  crypto: "Crypto",
+  indices: "Index",
+  commodities: "Macro",
+  preipo: "Pre-IPO",
+};
+
 export interface L2Metrics {
   topBid: number;
   topAsk: number;
@@ -17,10 +41,12 @@ export interface L2Metrics {
 
 export interface Hip3Market {
   coin: string;
-  dex: "core" | "xyz" | "mkts";
+  dex: string;
   symbol: string;
+  category: MarketCategory;
   logoUrl: string;
   mainnetReady: boolean;
+  featured?: boolean;
   markPx: number;
   oraclePx: number;
   midPx: number;
@@ -33,85 +59,172 @@ export interface Hip3Market {
   l2: L2Metrics | null;
 }
 
-const TARGET_COINS: Array<{
-  coin: string;
-  dex: "core" | "xyz" | "mkts";
-  symbol: string;
-  logoUrl: string;
-  mainnetReady: boolean;
-}> = [
-  {
-    coin: "HYPE",
-    dex: "core",
-    symbol: "HYPE",
-    logoUrl: "https://coin-images.coingecko.com/coins/images/50882/large/hyperliquid.jpg?1729431300",
-    mainnetReady: true,
-  },
-  {
-    coin: "xyz:NVDA",
-    dex: "xyz",
-    symbol: "NVDA",
-    logoUrl: "https://assets.parqet.com/logos/symbol/NVDA?format=png",
-    mainnetReady: false,
-  },
-  {
-    coin: "xyz:TSLA",
-    dex: "xyz",
-    symbol: "TSLA",
-    logoUrl: "https://assets.parqet.com/logos/symbol/TSLA?format=png",
-    mainnetReady: false,
-  },
-  {
-    coin: "xyz:PLTR",
-    dex: "xyz",
-    symbol: "PLTR",
-    logoUrl: "https://assets.parqet.com/logos/symbol/PLTR?format=png",
-    mainnetReady: false,
-  },
-  {
-    coin: "xyz:COIN",
-    dex: "xyz",
-    symbol: "COIN",
-    logoUrl: "https://assets.parqet.com/logos/symbol/COIN?format=png",
-    mainnetReady: false,
-  },
-  {
-    coin: "xyz:HOOD",
-    dex: "xyz",
-    symbol: "HOOD",
-    logoUrl: "https://assets.parqet.com/logos/symbol/HOOD?format=png",
-    mainnetReady: false,
-  },
-  {
-    coin: "xyz:XYZ100",
-    dex: "xyz",
-    symbol: "XYZ100",
-    logoUrl: "https://assets.parqet.com/logos/symbol/QQQ?format=png",
-    mainnetReady: false,
-  },
-  {
-    coin: "mkts:USTECH",
-    dex: "mkts",
-    symbol: "USTECH",
-    logoUrl: "https://assets.parqet.com/logos/symbol/QQQ?format=png",
-    mainnetReady: false,
-  },
-  {
-    coin: "mkts:US500",
-    dex: "mkts",
-    symbol: "US500",
-    logoUrl: "https://assets.parqet.com/logos/symbol/SPY?format=png",
-    mainnetReady: false,
-  },
-];
+const HL_INFO_URL = "https://api.hyperliquid.xyz/info";
+const DEX_SOURCES = ["core", "xyz", "para", "io", "mkts"] as const;
+
+const CRYPTO_INDEX_TICKERS = new Set(["BTCD", "TOTAL2", "TOTAL3", "OTHERS", "ETHBTC", "SOLBTC", "ALT"]);
+
+const COMMODITIES_FX_TICKERS = new Set([
+  "GOLD",
+  "SILVER",
+  "CL",
+  "BRENTOIL",
+  "WTI",
+  "OIL",
+  "NATGAS",
+  "COPPER",
+  "PLATINUM",
+  "PALLADIUM",
+  "URANIUM",
+  "WHEAT",
+  "CORN",
+  "EUR",
+  "JPY",
+  "GBP",
+  "CHF",
+  "AUD",
+  "CAD",
+  "DXY",
+  "KRW",
+  "CNH",
+  "XAU",
+  "XAG",
+]);
+
+const INDICES_ETF_TICKERS = new Set([
+  "XYZ100",
+  "SP500",
+  "US500",
+  "USTECH",
+  "NDX",
+  "QQQ",
+  "SPY",
+  "IWM",
+  "DIA",
+  "SOXL",
+  "EWY",
+  "TLT",
+  "KORU",
+  "GDX",
+  "BVIV",
+  "VIX",
+  "SMALL2000",
+  "10Y",
+  "2Y",
+  "30Y",
+  "EWJ",
+  "FXI",
+  "XLF",
+  "XLE",
+  "ARKK",
+  "SMH",
+]);
+
+const PREIPO_AI_TICKERS = new Set([
+  "ANT",
+  "ANTH",
+  "SPCX",
+  "OAI",
+  "OPENAI",
+  "UNITREE",
+  "CBRS",
+  "PRL",
+  "KIOXIA",
+  "CXMT",
+  "DRAM",
+  "XAI",
+  "STRIPE",
+  "ANDURIL",
+  "DATABRICKS",
+  "BYTEDANCE",
+  "FIGMA",
+  "DISCORD",
+  "KLARNA",
+]);
+
+const FEATURED_COINS = new Set([
+  "HYPE",
+  "BTC",
+  "ETH",
+  "SOL",
+  "xyz:NVDA",
+  "xyz:TSLA",
+  "xyz:AAPL",
+  "xyz:GOOGL",
+  "xyz:XYZ100",
+  "xyz:SP500",
+  "xyz:GOLD",
+  "xyz:ANT",
+]);
+
+const CRYPTO_LOGOS: Record<string, string> = {
+  HYPE: "https://coin-images.coingecko.com/coins/images/50882/large/hyperliquid.jpg",
+  BTC: "https://coin-images.coingecko.com/coins/images/1/large/bitcoin.png",
+  ETH: "https://coin-images.coingecko.com/coins/images/279/large/ethereum.png",
+  SOL: "https://coin-images.coingecko.com/coins/images/4128/large/solana.png",
+  XRP: "https://coin-images.coingecko.com/coins/images/44/large/xrp-symbol-white-128.png",
+  LINK: "https://coin-images.coingecko.com/coins/images/877/large/chainlink-new-logo.png",
+  AAVE: "https://coin-images.coingecko.com/coins/images/12645/large/aave-token-round.png",
+  ENA: "https://coin-images.coingecko.com/coins/images/36530/large/ethena.png",
+  SUI: "https://coin-images.coingecko.com/coins/images/26375/large/sui-ocean-square.png",
+  AVAX: "https://coin-images.coingecko.com/coins/images/12559/large/Avalanche_Circle_RedWhite_Trans.png",
+  NEAR: "https://coin-images.coingecko.com/coins/images/10365/large/near.jpg",
+  DOGE: "https://coin-images.coingecko.com/coins/images/5/large/dogecoin.png",
+  ZEC: "https://coin-images.coingecko.com/coins/images/486/large/circle-zcash-color.png",
+  XMR: "https://coin-images.coingecko.com/coins/images/69/large/monero_logo.png",
+  ARB: "https://coin-images.coingecko.com/coins/images/16547/large/arb.jpg",
+  OP: "https://coin-images.coingecko.com/coins/images/25244/large/Optimism.png",
+  WLD: "https://coin-images.coingecko.com/coins/images/31069/large/worldcoin.jpeg",
+  ONDO: "https://coin-images.coingecko.com/coins/images/26580/large/ONDO.png",
+  PENDLE: "https://coin-images.coingecko.com/coins/images/15069/large/Pendle_Logo_Normal-03.png",
+  UNI: "https://coin-images.coingecko.com/coins/images/12504/large/uni.jpg",
+};
+
+const INDEX_LOGO_PROXY: Record<string, string> = {
+  XYZ100: "QQQ",
+  USTECH: "QQQ",
+  NDX: "QQQ",
+  SP500: "SPY",
+  US500: "SPY",
+};
+
+function stripDexPrefix(coin: string): string {
+  const idx = coin.indexOf(":");
+  return idx >= 0 ? coin.slice(idx + 1) : coin;
+}
+
+export function classifyMarket(dex: string, symbol: string): MarketCategory {
+  const upper = symbol.toUpperCase();
+  if (dex === "core" || CRYPTO_INDEX_TICKERS.has(upper)) return "crypto";
+  if (COMMODITIES_FX_TICKERS.has(upper)) return "commodities";
+  if (INDICES_ETF_TICKERS.has(upper)) return "indices";
+  if (PREIPO_AI_TICKERS.has(upper)) return "preipo";
+  return "stocks";
+}
+
+function resolveMarketLogo(category: MarketCategory, symbol: string): string {
+  const upper = symbol.toUpperCase();
+  if (category === "crypto") {
+    return CRYPTO_LOGOS[upper] ?? "";
+  }
+  if (category === "stocks") {
+    return `https://assets.parqet.com/logos/symbol/${encodeURIComponent(upper)}?format=png`;
+  }
+  if (category === "indices") {
+    const proxy = INDEX_LOGO_PROXY[upper] ?? upper;
+    if (/^[A-Z]{2,5}$/.test(proxy)) {
+      return `https://assets.parqet.com/logos/symbol/${encodeURIComponent(proxy)}?format=png`;
+    }
+    return "";
+  }
+  return "";
+}
 
 interface RawLevel {
   px: string;
   sz: string;
   n: number;
 }
-
-const HL_INFO_URL = "https://api.hyperliquid.xyz/info";
 
 function computeSlippageForNotional(levels: RawLevel[], mid: number, notionalUsd: number): number {
   if (!levels.length || mid <= 0 || notionalUsd <= 0) return 0;
@@ -184,8 +297,27 @@ function parseL2Book(bids: RawLevel[], asks: RawLevel[]): L2Metrics | null {
   };
 }
 
+export async function fetchSingleL2Book(coin: string): Promise<L2Metrics | null> {
+  try {
+    const r = await fetch(HL_INFO_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "l2Book", coin }),
+      signal: AbortSignal.timeout(6000),
+      cache: "no-store",
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const bids = (j?.levels?.[0] ?? []) as RawLevel[];
+    const asks = (j?.levels?.[1] ?? []) as RawLevel[];
+    return parseL2Book(bids, asks);
+  } catch {
+    return null;
+  }
+}
+
 let cache: { data: Hip3Market[]; ts: number } | null = null;
-const CACHE_TTL_MS = 10_000;
+const CACHE_TTL_MS = 12_000;
 
 export async function fetchHip3Markets(): Promise<{
   markets: Hip3Market[];
@@ -198,92 +330,94 @@ export async function fetchHip3Markets(): Promise<{
   }
 
   try {
-    const [coreRes, xyzRes, mktsRes] = await Promise.all([
-      fetch(HL_INFO_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ type: "metaAndAssetCtxs" }),
-        signal: AbortSignal.timeout(8000),
-        cache: "no-store",
-      }),
-      fetch(HL_INFO_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ type: "metaAndAssetCtxs", dex: "xyz" }),
-        signal: AbortSignal.timeout(8000),
-        cache: "no-store",
-      }),
-      fetch(HL_INFO_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ type: "metaAndAssetCtxs", dex: "mkts" }),
-        signal: AbortSignal.timeout(8000),
-        cache: "no-store",
-      }),
-    ]);
+    const responses = await Promise.allSettled(
+      DEX_SOURCES.map(async (dex) => {
+        const body = dex === "core" ? { type: "metaAndAssetCtxs" } : { type: "metaAndAssetCtxs", dex };
+        const res = await fetch(HL_INFO_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(8000),
+          cache: "no-store",
+        });
+        if (!res.ok) return { dex, universe: [], ctxs: [] };
+        const json = await res.json();
+        const universe = (Array.isArray(json) && Array.isArray(json[0]?.universe) ? json[0].universe : []) as Array<{
+          name: string;
+          isDelisted?: boolean;
+        }>;
+        const ctxs = (Array.isArray(json) && Array.isArray(json[1]) ? json[1] : []) as Array<Record<string, string>>;
+        return { dex, universe, ctxs };
+      })
+    );
 
-    const ctxMap = new Map<string, Record<string, string>>();
-    for (const res of [coreRes, xyzRes, mktsRes]) {
-      if (!res.ok) continue;
-      const json = await res.json();
-      if (Array.isArray(json) && json[0]?.universe && Array.isArray(json[1])) {
-        const universe = json[0].universe as Array<{ name: string }>;
-        const ctxs = json[1] as Array<Record<string, string>>;
-        universe.forEach((u, idx) => {
-          if (u?.name && ctxs[idx]) ctxMap.set(u.name, ctxs[idx]);
+    const markets: Hip3Market[] = [];
+    const seen = new Set<string>();
+
+    for (const settled of responses) {
+      if (settled.status !== "fulfilled") continue;
+      const { dex, universe, ctxs } = settled.value;
+      for (let idx = 0; idx < universe.length; idx++) {
+        const u = universe[idx];
+        const ctx = ctxs[idx];
+        if (!u?.name || u.isDelisted || !ctx) continue;
+
+        const coin = u.name;
+        if (seen.has(coin)) continue;
+
+        const markPx = Number(ctx.markPx ?? 0);
+        if (!Number.isFinite(markPx) || markPx <= 0) continue;
+
+        const oraclePx = Number(ctx.oraclePx ?? markPx);
+        const midPx = Number(ctx.midPx ?? markPx);
+        const fundingHourly = Number(ctx.funding ?? 0);
+        const openInterest = Number(ctx.openInterest ?? 0);
+        const dayNtlVlm = Number(ctx.dayNtlVlm ?? 0);
+        const openInterestUsd = Math.round(openInterest * markPx);
+        const volUsd = Math.round(dayNtlVlm);
+
+        // Keep every active liquid market (always keep HYPE)
+        if (coin !== "HYPE" && openInterestUsd < 50_000 && volUsd < 25_000) continue;
+
+        seen.add(coin);
+        const symbol = stripDexPrefix(coin);
+        const category = classifyMarket(dex, symbol);
+        const basisBps = oraclePx > 0 ? ((markPx - oraclePx) / oraclePx) * 10_000 : 0;
+        const fundingAprPct = fundingHourly * 24 * 365 * 100;
+
+        markets.push({
+          coin,
+          dex,
+          symbol,
+          category,
+          logoUrl: resolveMarketLogo(category, symbol),
+          mainnetReady: coin === "HYPE",
+          featured: FEATURED_COINS.has(coin),
+          markPx,
+          oraclePx,
+          midPx,
+          openInterest,
+          openInterestUsd,
+          dayNtlVlm: volUsd,
+          fundingHourly,
+          fundingAprPct: Number(fundingAprPct.toFixed(2)),
+          basisBps: Number(basisBps.toFixed(2)),
+          l2: null,
         });
       }
     }
 
-    const l2Results = await Promise.all(
-      TARGET_COINS.map(async (t) => {
-        try {
-          const r = await fetch(HL_INFO_URL, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ type: "l2Book", coin: t.coin }),
-            signal: AbortSignal.timeout(6000),
-            cache: "no-store",
-          });
-          if (!r.ok) return null;
-          const j = await r.json();
-          const bids = (j?.levels?.[0] ?? []) as RawLevel[];
-          const asks = (j?.levels?.[1] ?? []) as RawLevel[];
-          return parseL2Book(bids, asks);
-        } catch {
-          return null;
-        }
-      })
-    );
+    // Pin HYPE (mainnetReady) first, then sort by open interest descending
+    markets.sort((a, b) => {
+      if (a.mainnetReady !== b.mainnetReady) return a.mainnetReady ? -1 : 1;
+      return b.openInterestUsd - a.openInterestUsd;
+    });
 
-    const markets: Hip3Market[] = TARGET_COINS.map((t, i) => {
-      const ctx = ctxMap.get(t.coin) ?? {};
-      const markPx = Number(ctx.markPx ?? 0);
-      const oraclePx = Number(ctx.oraclePx ?? 0);
-      const midPx = Number(ctx.midPx ?? markPx);
-      const fundingHourly = Number(ctx.funding ?? 0);
-      const openInterest = Number(ctx.openInterest ?? 0);
-      const dayNtlVlm = Number(ctx.dayNtlVlm ?? 0);
-      const basisBps = oraclePx > 0 ? ((markPx - oraclePx) / oraclePx) * 10_000 : 0;
-      const fundingAprPct = fundingHourly * 24 * 365 * 100;
-
-      return {
-        coin: t.coin,
-        dex: t.dex,
-        symbol: t.symbol,
-        logoUrl: t.logoUrl,
-        mainnetReady: t.mainnetReady,
-        markPx,
-        oraclePx,
-        midPx,
-        openInterest,
-        openInterestUsd: Math.round(openInterest * markPx),
-        dayNtlVlm: Math.round(dayNtlVlm),
-        fundingHourly,
-        fundingAprPct: Number(fundingAprPct.toFixed(2)),
-        basisBps: Number(basisBps.toFixed(2)),
-        l2: l2Results[i],
-      };
+    // Pre-fetch live 20-level L2 book ONLY for top 12 flagship coins (Cloudflare 50-subrequest safe)
+    const l2Targets = markets.filter((m) => m.featured).slice(0, 12);
+    const l2Results = await Promise.all(l2Targets.map((m) => fetchSingleL2Book(m.coin)));
+    l2Targets.forEach((m, i) => {
+      m.l2 = l2Results[i];
     });
 
     cache = { data: markets, ts: Date.now() };

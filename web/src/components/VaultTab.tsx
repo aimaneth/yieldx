@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowRight, Coins, Lock, ShieldCheck, X } from "lucide-react";
-import type { Hip3Market } from "@/lib/hyperliquid";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Coins, Lock, Search, ShieldCheck, X } from "lucide-react";
+import {
+  CATEGORY_SHORT_LABEL,
+  MARKET_CATEGORIES,
+  type Hip3Market,
+  type L2Metrics,
+  type MarketCategory,
+} from "@/lib/hyperliquid";
 import {
   executeOnChainDeposit,
   executeOnChainWithdraw,
@@ -121,6 +127,9 @@ export function VaultTab({
   const [backtest, setBacktest] = useState<BacktestData | null>(null);
   const [btLoading, setBtLoading] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [liveL2, setLiveL2] = useState<L2Metrics | null>(null);
+  const [pickerCategory, setPickerCategory] = useState<"featured" | MarketCategory>("featured");
+  const [pickerQuery, setPickerQuery] = useState("");
 
   const onChainReady = isOnChainVaultConfigured();
   const [chainBal, setChainBal] = useState<{ usdc: number; shares: number } | null>(null);
@@ -164,12 +173,52 @@ export function VaultTab({
       .catch(() => {});
   }, [onChainReady, walletAddress]);
 
+  useEffect(() => {
+    if (selectedMarket.l2) {
+      setLiveL2(null);
+      return;
+    }
+    let cancelled = false;
+    setLiveL2(null);
+    fetch(`/api/l2?coin=${encodeURIComponent(selectedMarket.coin)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => {
+        if (!cancelled && j?.l2) setLiveL2(j.l2 as L2Metrics);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedMarket.coin, selectedMarket.l2]);
+
+  const activeL2 = selectedMarket.l2 ?? liveL2;
+
+  const pickerMarkets = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    const list = data.hyperliquid.markets.filter((m) => {
+      if (q) {
+        return (
+          m.symbol.toLowerCase().includes(q) ||
+          m.coin.toLowerCase().includes(q) ||
+          m.dex.toLowerCase().includes(q)
+        );
+      }
+      if (pickerCategory === "featured") return Boolean(m.featured);
+      return m.category === pickerCategory;
+    });
+    const top = list.slice(0, 24);
+    if (!top.some((m) => m.coin === selectedMarket.coin)) {
+      return [selectedMarket, ...top];
+    }
+    return top;
+  }, [data.hyperliquid.markets, pickerCategory, pickerQuery, selectedMarket]);
+
   const shareSymbol = `yx${selectedMarket.symbol}`;
   const userShares = onChainReady && chainBal ? chainBal.shares : (position?.shares ?? 0);
 
   const topPool = data.coingecko.pools[0];
   const cgLiquidity = topPool?.reserveUsd ?? 1_500_000;
-  const hcDepth = selectedMarket.l2?.depth25BpsUsd ?? 250_000;
+  const hcDepth = activeL2?.depth25BpsUsd ?? 250_000;
 
   const cgCapUsd = Math.round(cgLiquidity * 0.05);
   const hcCapUsd = Math.round(hcDepth * 0.25);
@@ -182,7 +231,7 @@ export function VaultTab({
         ? "Elysium Pool Cap"
         : "50% Capital Split";
 
-  const slip50k = selectedMarket.l2?.slippage50kBps ?? 10;
+  const slip50k = activeL2?.slippage50kBps ?? 10;
   const displayApr = backtest && backtest.hoursCount > 0 ? backtest.realizedAprPct : selectedMarket.fundingAprPct;
   const estAnnualYield = Math.round(effectiveLeg * (Math.max(0, displayApr) / 100));
 
@@ -310,7 +359,7 @@ export function VaultTab({
         hcDepth25BpsUsd: hcDepth,
         cgPoolLiquidityUsd: cgLiquidity,
         realizedVol1hBps: data.coingecko.realizedVol1hBps,
-        flowImbalanceBps: selectedMarket.l2?.flowImbalanceBps ?? 200,
+        flowImbalanceBps: activeL2?.flowImbalanceBps ?? 200,
         expectedSlippageBps: slip50k,
         staleAgeSec: 1,
         divergenceBps: 14,
@@ -565,16 +614,74 @@ export function VaultTab({
     </div>
   );
 
-  const d10 = selectedMarket.l2?.depth10BpsUsd ?? 0;
-  const d25 = selectedMarket.l2?.depth25BpsUsd ?? 0;
-  const d50 = selectedMarket.l2?.depth50BpsUsd ?? 0;
+  const d10 = activeL2?.depth10BpsUsd ?? 0;
+  const d25 = activeL2?.depth25BpsUsd ?? 0;
+  const d50 = activeL2?.depth50BpsUsd ?? 0;
   const maxD = Math.max(d50, d25, d10, 1);
 
   return (
     <div className="space-y-4">
+      {/* Category Pills + Quick Search above Horizontal Vault Picker */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button
+            type="button"
+            onClick={() => setPickerCategory("featured")}
+            className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+              pickerCategory === "featured" && !pickerQuery
+                ? "bg-cta text-ctaFg"
+                : "bg-surface text-fgSecondary hover:bg-elevated hover:text-fg"
+            }`}
+          >
+            Featured
+          </button>
+          {MARKET_CATEGORIES.map((c) => {
+            const active = pickerCategory === c.id && !pickerQuery;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setPickerCategory(c.id);
+                  setPickerQuery("");
+                }}
+                className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                  active
+                    ? "bg-cta text-ctaFg"
+                    : "bg-surface text-fgSecondary hover:bg-elevated hover:text-fg"
+                }`}
+              >
+                {c.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex w-full items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 sm:w-48">
+          <Search className="h-3 w-3 shrink-0 text-fgMuted" />
+          <input
+            type="text"
+            value={pickerQuery}
+            onChange={(e) => setPickerQuery(e.target.value)}
+            placeholder={`Search ${data.hyperliquid.markets.length} markets...`}
+            className="min-w-0 flex-1 bg-transparent text-[11px] text-fg placeholder:text-fgMuted outline-none"
+          />
+          {pickerQuery && (
+            <button
+              type="button"
+              onClick={() => setPickerQuery("")}
+              aria-label="Clear search"
+              className="text-fgMuted hover:text-fg"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Spacious Horizontal Vault Picker */}
       <div className="flex gap-2 overflow-x-auto snap-x no-scrollbar pb-1">
-        {data.hyperliquid.markets.map((m) => {
+        {pickerMarkets.map((m) => {
           const active = m.coin === selectedMarket.coin;
           return (
             <button
@@ -633,7 +740,9 @@ export function VaultTab({
                           : undefined
                       }
                     >
-                      {selectedMarket.mainnetReady ? "Mainnet Ready · WHYPE" : "HIP-3 24/7 Equity"}
+                      {selectedMarket.mainnetReady
+                        ? "Mainnet Ready · WHYPE"
+                        : `${CATEGORY_SHORT_LABEL[selectedMarket.category]} · ${selectedMarket.dex}`}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-fgMuted">
@@ -910,19 +1019,19 @@ export function VaultTab({
                   <div className="rounded-xl bg-inset py-3">
                     <div className="font-sans text-[10px]">$10K Slippage</div>
                     <div className="mt-1 font-medium text-fg">
-                      {selectedMarket.l2?.slippage10kBps.toFixed(1) ?? "—"} bps
+                      {activeL2 ? `${activeL2.slippage10kBps.toFixed(1)} bps` : "—"}
                     </div>
                   </div>
                   <div className="rounded-xl bg-inset py-3">
                     <div className="font-sans text-[10px]">$50K Slippage</div>
                     <div className="mt-1 font-medium text-fg">
-                      {selectedMarket.l2?.slippage50kBps.toFixed(1) ?? "—"} bps
+                      {activeL2 ? `${activeL2.slippage50kBps.toFixed(1)} bps` : "—"}
                     </div>
                   </div>
                   <div className="rounded-xl bg-inset py-3">
                     <div className="font-sans text-[10px]">$100K Slippage</div>
                     <div className="mt-1 font-medium text-fg">
-                      {selectedMarket.l2?.slippage100kBps.toFixed(1) ?? "—"} bps
+                      {activeL2 ? `${activeL2.slippage100kBps.toFixed(1)} bps` : "—"}
                     </div>
                   </div>
                 </div>
