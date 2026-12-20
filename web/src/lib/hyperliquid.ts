@@ -188,6 +188,126 @@ const INDEX_LOGO_PROXY: Record<string, string> = {
   US500: "SPY",
 };
 
+const COMMODITY_ETF_PROXY: Record<string, string> = {
+  GOLD: "GLD",
+  XAU: "GLD",
+  SILVER: "SLV",
+  XAG: "SLV",
+  CL: "USO",
+  WTI: "USO",
+  OIL: "USO",
+  BRENTOIL: "USO",
+  COPPER: "CPER",
+  PLATINUM: "PPLT",
+  PALLADIUM: "PALL",
+  NATGAS: "BOIL",
+};
+
+const FX_FLAG_MAP: Record<string, string> = {
+  EUR: "eu",
+  JPY: "jp",
+  GBP: "gb",
+  CHF: "ch",
+  AUD: "au",
+  CAD: "ca",
+  KRW: "kr",
+  CNH: "cn",
+  DXY: "us",
+  "10Y": "us",
+  "2Y": "us",
+  "30Y": "us",
+};
+
+const BRAND_DOMAIN_MAP: Record<string, string> = {
+  // Pre-IPO & AI
+  ANT: "anthropic.com",
+  ANTH: "anthropic.com",
+  SPCX: "spacex.com",
+  OAI: "openai.com",
+  OPENAI: "openai.com",
+  UNITREE: "unitree.com",
+  CBRS: "cerebras.ai",
+  PRL: "perplexity.ai",
+  KIOXIA: "kioxia.com",
+  CXMT: "cxmt.com",
+  DRAM: "micron.com",
+  XAI: "x.ai",
+  STRIPE: "stripe.com",
+  ANDURIL: "anduril.com",
+  DATABRICKS: "databricks.com",
+  BYTEDANCE: "bytedance.com",
+  FIGMA: "figma.com",
+  DISCORD: "discord.com",
+  KLARNA: "klarna.com",
+  // International / non-US stock aliases
+  SKHX: "skhynix.com",
+  SKHY: "skhynix.com",
+  SMSN: "samsung.com",
+  SNDK: "sandisk.com",
+  CRCL: "circle.com",
+  NBIS: "nebius.com",
+};
+
+const CRYPTO_PROXY_MAP: Record<string, string> = {
+  BTCD: "BTC",
+  TOTAL2: "ETH",
+  TOTAL3: "SOL",
+  OTHERS: "SOL",
+  ETHBTC: "ETH",
+  SOLBTC: "SOL",
+  BVIV: "BTC",
+};
+
+let cgLogoCache: { map: Map<string, string>; ts: number } | null = null;
+const LOGO_CACHE_TTL_MS = 6 * 3600 * 1000;
+
+async function fetchCoinGeckoLogoMap(): Promise<Map<string, string>> {
+  if (cgLogoCache && Date.now() - cgLogoCache.ts < LOGO_CACHE_TTL_MS) {
+    return cgLogoCache.map;
+  }
+
+  const map = new Map<string, string>(Object.entries(CRYPTO_LOGOS));
+  const apiKey = process.env.COINGECKO_API_KEY?.trim();
+  const baseUrl = apiKey ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3";
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (apiKey) headers["x-cg-pro-api-key"] = apiKey;
+
+  try {
+    const pages = await Promise.allSettled(
+      [1, 2, 3].map(async (page) => {
+        const res = await fetch(
+          `${baseUrl}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=${page}`,
+          { headers, signal: AbortSignal.timeout(7000), cache: "no-store" }
+        );
+        if (!res.ok) return [];
+        const json = await res.json();
+        return Array.isArray(json) ? (json as Array<{ symbol?: string; image?: string }>) : [];
+      })
+    );
+
+    for (const settled of pages) {
+      if (settled.status !== "fulfilled") continue;
+      for (const row of settled.value) {
+        const sym = row.symbol?.toUpperCase();
+        if (sym && row.image && !map.has(sym)) {
+          map.set(sym, row.image);
+        }
+      }
+    }
+    if (map.size > Object.keys(CRYPTO_LOGOS).length) {
+      cgLogoCache = { map, ts: Date.now() };
+    }
+  } catch {
+    // Keep baseline CRYPTO_LOGOS + Hyperliquid CDN fallback on transient errors
+  }
+
+  return map;
+}
+
+function faviconUrl(domain: string): string {
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+}
+
 function stripDexPrefix(coin: string): string {
   const idx = coin.indexOf(":");
   return idx >= 0 ? coin.slice(idx + 1) : coin;
@@ -202,21 +322,50 @@ export function classifyMarket(dex: string, symbol: string): MarketCategory {
   return "stocks";
 }
 
-function resolveMarketLogo(category: MarketCategory, symbol: string): string {
+function resolveMarketLogo(category: MarketCategory, symbol: string, cgLogoMap: Map<string, string>): string {
   const upper = symbol.toUpperCase();
-  if (category === "crypto") {
-    return CRYPTO_LOGOS[upper] ?? "";
+
+  // Official brand icons for Pre-IPO / AI & international stock aliases
+  if (BRAND_DOMAIN_MAP[upper]) {
+    return faviconUrl(BRAND_DOMAIN_MAP[upper]);
   }
+
+  // FlagCDN for FX currencies & US Treasury yields
+  if (FX_FLAG_MAP[upper]) {
+    return `https://flagcdn.com/w80/${FX_FLAG_MAP[upper]}.png`;
+  }
+
+  // Commodity ETF official logos via Parqet
+  if (COMMODITY_ETF_PROXY[upper]) {
+    return `https://assets.parqet.com/logos/symbol/${COMMODITY_ETF_PROXY[upper]}?format=png`;
+  }
+
+  // Crypto index proxies (e.g. BTCD -> BTC, BVIV -> BTC)
+  if (CRYPTO_PROXY_MAP[upper]) {
+    const target = CRYPTO_PROXY_MAP[upper];
+    return cgLogoMap.get(target) ?? `https://app.hyperliquid.xyz/coins/${target}.svg`;
+  }
+
+  if (category === "crypto") {
+    const norm = upper.replace(/^K([A-Z]{3,})$/, "$1");
+    return (
+      cgLogoMap.get(upper) ??
+      cgLogoMap.get(norm) ??
+      `https://app.hyperliquid.xyz/coins/${encodeURIComponent(norm)}.svg`
+    );
+  }
+
   if (category === "stocks") {
     return `https://assets.parqet.com/logos/symbol/${encodeURIComponent(upper)}?format=png`;
   }
+
   if (category === "indices") {
     const proxy = INDEX_LOGO_PROXY[upper] ?? upper;
     if (/^[A-Z]{2,5}$/.test(proxy)) {
       return `https://assets.parqet.com/logos/symbol/${encodeURIComponent(proxy)}?format=png`;
     }
-    return "";
   }
+
   return "";
 }
 
@@ -330,26 +479,29 @@ export async function fetchHip3Markets(): Promise<{
   }
 
   try {
-    const responses = await Promise.allSettled(
-      DEX_SOURCES.map(async (dex) => {
-        const body = dex === "core" ? { type: "metaAndAssetCtxs" } : { type: "metaAndAssetCtxs", dex };
-        const res = await fetch(HL_INFO_URL, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(8000),
-          cache: "no-store",
-        });
-        if (!res.ok) return { dex, universe: [], ctxs: [] };
-        const json = await res.json();
-        const universe = (Array.isArray(json) && Array.isArray(json[0]?.universe) ? json[0].universe : []) as Array<{
-          name: string;
-          isDelisted?: boolean;
-        }>;
-        const ctxs = (Array.isArray(json) && Array.isArray(json[1]) ? json[1] : []) as Array<Record<string, string>>;
-        return { dex, universe, ctxs };
-      })
-    );
+    const [cgLogoMap, responses] = await Promise.all([
+      fetchCoinGeckoLogoMap(),
+      Promise.allSettled(
+        DEX_SOURCES.map(async (dex) => {
+          const body = dex === "core" ? { type: "metaAndAssetCtxs" } : { type: "metaAndAssetCtxs", dex };
+          const res = await fetch(HL_INFO_URL, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(8000),
+            cache: "no-store",
+          });
+          if (!res.ok) return { dex, universe: [], ctxs: [] };
+          const json = await res.json();
+          const universe = (Array.isArray(json) && Array.isArray(json[0]?.universe) ? json[0].universe : []) as Array<{
+            name: string;
+            isDelisted?: boolean;
+          }>;
+          const ctxs = (Array.isArray(json) && Array.isArray(json[1]) ? json[1] : []) as Array<Record<string, string>>;
+          return { dex, universe, ctxs };
+        })
+      ),
+    ]);
 
     const markets: Hip3Market[] = [];
     const seen = new Set<string>();
@@ -390,7 +542,7 @@ export async function fetchHip3Markets(): Promise<{
           dex,
           symbol,
           category,
-          logoUrl: resolveMarketLogo(category, symbol),
+          logoUrl: resolveMarketLogo(category, symbol, cgLogoMap),
           mainnetReady: coin === "HYPE",
           featured: FEATURED_COINS.has(coin),
           markPx,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 interface TokenAvatarProps {
   src?: string | null;
@@ -11,6 +11,11 @@ interface TokenAvatarProps {
 
 export function TokenAvatar({ src, symbol, size = 24, className = "" }: TokenAvatarProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   const label = (symbol || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
 
   if (!src || failed) {
