@@ -323,7 +323,7 @@ export function DocsPage() {
             </section>
 
             {/* 2. Smart Contracts */}
-            <section id="contracts" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-6 sm:p-8">
+            <section id="contracts" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-4 sm:p-8">
               <h2 className="text-xl font-semibold tracking-tight text-fg">Smart Contracts</h2>
               <p className="text-sm leading-relaxed text-fgSecondary">
                 Zero dependency Solidity <code className="font-mono text-fg">0.8.24</code> contracts
@@ -384,7 +384,7 @@ export function DocsPage() {
             </section>
 
             {/* 3. Precompile Adapters */}
-            <section id="precompiles" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-6 sm:p-8">
+            <section id="precompiles" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-4 sm:p-8">
               <h2 className="text-xl font-semibold tracking-tight text-fg">
                 Precompile Adapters (EL1Read &amp; ElysiumCoreWriter)
               </h2>
@@ -402,7 +402,7 @@ export function DocsPage() {
             </section>
 
             {/* 4. CoinGecko Risk Engine */}
-            <section id="coingecko" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+            <section id="coingecko" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-4 sm:p-8">
               <h2 className="text-xl font-semibold tracking-tight text-fg">
                 CoinGecko Pro Risk Engine
               </h2>
@@ -464,7 +464,7 @@ export function DocsPage() {
             </section>
 
             {/* 5. REST API Reference */}
-            <section id="api" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+            <section id="api" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-4 sm:p-8">
               <h2 className="text-xl font-semibold tracking-tight text-fg">REST API Reference</h2>
               <p className="text-sm text-fgSecondary">
                 Next.js App Router endpoints powering live data, backtests, wallet verification, and
@@ -474,7 +474,7 @@ export function DocsPage() {
             </section>
 
             {/* 6. Keeper & Deployment */}
-            <section id="keeper" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+            <section id="keeper" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-4 sm:p-8">
               <h2 className="text-xl font-semibold tracking-tight text-fg">
                 Autonomous Keeper &amp; Testnet Deployment
               </h2>
@@ -488,7 +488,7 @@ export function DocsPage() {
             </section>
 
             {/* 7. Networks & Contract Registry */}
-            <section id="networks" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-6 sm:p-8">
+            <section id="networks" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-4 sm:p-8">
               <h2 className="text-xl font-semibold tracking-tight text-fg">
                 Networks &amp; Canonical Addresses
               </h2>

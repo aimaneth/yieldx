@@ -137,9 +137,9 @@ export function PortfolioTab({
               return (
                 <div
                   key={pos.coin}
-                  className="flex flex-col justify-between gap-4 rounded-2xl bg-inset p-4 sm:p-5"
+                  className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl bg-inset p-4 sm:p-5"
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-center gap-3">
                       <TokenAvatar src={pos.logoUrl} symbol={pos.symbol} size={36} />
                       <div>

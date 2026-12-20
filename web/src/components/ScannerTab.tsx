@@ -253,7 +253,7 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-inset px-3 py-2 sm:max-w-xs">
+            <div className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-inset px-3 py-2 sm:w-auto sm:max-w-xs sm:flex-1">
               <Search className="h-3.5 w-3.5 shrink-0 text-fgMuted" />
               <input
                 type="text"
@@ -565,8 +565,8 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
       </div>
 
       {/* Bottom 2-Column Modular Grid */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="rounded-2xl bg-surface p-3.5 sm:p-6 lg:col-span-7">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+        <div className="min-w-0 rounded-2xl bg-surface p-3.5 sm:p-6 lg:col-span-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
             <div>
               <h3 className="text-sm font-medium text-fg">Elysium Mainnet Pools</h3>
@@ -673,7 +673,7 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
           </div>
         </div>
 
-        <div className="space-y-3 sm:space-y-4 lg:col-span-5">
+        <div className="min-w-0 space-y-3 sm:space-y-4 lg:col-span-5">
           <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
             <div className="mb-1 flex items-center justify-between">
               <h3 className="text-sm font-medium text-fg">24h Realized Volatility</h3>

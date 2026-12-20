@@ -198,7 +198,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
   const barPct = (val: number) => `${Math.min(100, Math.max(2, (val / maxBar) * 100))}%`;
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* WOW: Weekend Rally Auto-Deleverage Replay */}
       <div className="rounded-2xl bg-surface p-4 sm:p-6 space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -210,7 +210,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
               Weekend +18% Stock Rally: Naive Vault vs. YieldX
             </h2>
             <p className="mt-0.5 text-xs text-fgMuted">
-              Mirrors Foundry test <code>test_WeekendRallyAutoDeleverageGuard</code> — press play to
+              Mirrors Foundry test <code className="break-all">test_WeekendRallyAutoDeleverageGuard</code> — press play to
               watch EL1Read save the short leg in 100ms.
             </p>
           </div>
@@ -239,15 +239,15 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
           </div>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid min-w-0 gap-3 md:grid-cols-2">
           {/* Naive Vault */}
           <div
-            className="space-y-3 rounded-2xl p-5"
+            className="min-w-0 space-y-3 rounded-2xl p-4 sm:p-5"
             style={{
               backgroundColor: naiveLiquidated ? "var(--danger-bg)" : "var(--bg-inset)",
             }}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-fg">Naive Basis Vault (No EL1Read)</span>
               <span
                 className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
@@ -257,7 +257,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
                 {naiveLiquidated ? "LIQUIDATED" : "AT RISK"}
               </span>
             </div>
-            <div className="font-mono text-3xl font-medium tabular-nums text-fg">
+            <div className="font-mono text-2xl font-medium tabular-nums text-fg sm:text-3xl">
               <span className={naiveLiquidated ? "text-danger" : ""}>
                 {frame.naiveMargin.toFixed(1)}%
               </span>
@@ -276,12 +276,12 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
 
           {/* YieldX Vault */}
           <div
-            className="space-y-3 rounded-2xl p-5"
+            className="min-w-0 space-y-3 rounded-2xl p-4 sm:p-5"
             style={{
               backgroundColor: frameIdx >= 5 ? "var(--success-bg)" : "var(--bg-inset)",
             }}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-fg">
                 YieldX (EL1Read + CoreWriter)
               </span>
@@ -292,7 +292,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
                 {frameIdx >= 5 ? "AUTO-DELEVERAGED" : frameIdx === 4 ? "TRIGGERED <15%" : "PROTECTED"}
               </span>
             </div>
-            <div className="font-mono text-3xl font-medium tabular-nums text-success">
+            <div className="font-mono text-2xl font-medium tabular-nums text-success sm:text-3xl">
               {frame.ebMargin.toFixed(1)}%
               <span className="ml-2 text-xs font-sans text-fgMuted">margin ratio</span>
             </div>
@@ -332,7 +332,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
       </div>
 
       {/* 5 Judge Presets */}
-      <div className="rounded-2xl bg-surface p-5 sm:p-6">
+      <div className="rounded-2xl bg-surface p-4 sm:p-6">
         <div className="mb-4">
           <h2 className="text-sm font-medium text-fg">Precompile &amp; CoinGecko Proof Lab</h2>
           <p className="mt-0.5 text-xs text-fgMuted">
@@ -371,8 +371,8 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="space-y-5 rounded-2xl bg-surface p-5 sm:p-6 lg:col-span-5">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+        <div className="min-w-0 space-y-5 rounded-2xl bg-surface p-4 sm:p-6 lg:col-span-5">
           <h3 className="text-sm font-medium text-fg">Override Inputs</h3>
 
           <SliderRow
@@ -422,8 +422,8 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
           />
         </div>
 
-        <div className="space-y-4 lg:col-span-7">
-          <div className="space-y-4 rounded-2xl bg-surface p-5 sm:p-6">
+        <div className="min-w-0 space-y-4 lg:col-span-7">
+          <div className="space-y-4 rounded-2xl bg-surface p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium text-fg">Dual-Cap Sizing Waterfall</h3>
               {result && (
@@ -482,7 +482,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
             )}
           </div>
 
-          <div className="rounded-2xl bg-surface p-5 sm:p-6">
+          <div className="rounded-2xl bg-surface p-4 sm:p-6">
             <h3 className="mb-3 text-sm font-medium text-fg">Safety Matrix</h3>
             <div className="grid gap-2 sm:grid-cols-2">
               {result?.checks.map((c) => (
@@ -521,7 +521,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
       </div>
 
       {/* CoinGecko Endpoint Audit Table — Risk & Audit Lab */}
-      <div className="rounded-2xl bg-surface p-5 sm:p-6">
+      <div className="min-w-0 rounded-2xl bg-surface p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-medium text-fg">
@@ -534,7 +534,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
           <span className="text-[11px] text-fgMuted">Data by CoinGecko API</span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full border-separate border-spacing-y-1.5 text-left text-xs">
+          <table className="w-full min-w-[460px] border-separate border-spacing-y-1.5 text-left text-xs">
             <thead>
               <tr className="text-[10px] font-medium uppercase tracking-wider text-fgMuted">
                 <th className="px-4 py-1.5">Endpoint</th>

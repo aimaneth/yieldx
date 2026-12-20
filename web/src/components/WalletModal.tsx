@@ -81,7 +81,7 @@ export function WalletModal() {
       onClick={closeModal}
     >
       <div
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-surface p-6 shadow-2xl pb-safe md:rounded-3xl"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-surface p-5 shadow-2xl pb-safe sm:p-6 md:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

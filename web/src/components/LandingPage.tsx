@@ -164,27 +164,27 @@ export function LandingPage() {
           }}
         />
         <div className="relative z-10 mx-auto max-w-3xl px-5 text-center">
-          <h1 className="text-4xl font-semibold tracking-[-0.035em] text-fg sm:text-6xl sm:leading-[1.04]">
+          <h1 className="text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-fg sm:text-6xl sm:leading-[1.04]">
             Earn 24/7 Yield on Tokenized Stocks.
             <span className="mt-1.5 block text-fgMuted">Zero Price Risk.</span>
           </h1>
 
-          <p className="mx-auto mt-6 max-w-xl text-sm leading-relaxed text-fgSecondary sm:text-base">
+          <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-fgSecondary sm:mt-6 sm:text-base">
             Deposit USDC once. YieldX pairs tokenized stocks on Elysium with 1× short perpetuals
             on HyperCore. You collect hourly funding while stock swings cancel out.
           </p>
 
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5 sm:mt-9 sm:gap-3">
             <Link
               href="/app"
-              className="inline-flex items-center gap-2 rounded-2xl bg-cta px-7 py-3.5 text-sm font-medium text-ctaFg transition hover:bg-ctaHover"
+              className="inline-flex items-center gap-2 rounded-2xl bg-cta px-5 py-3 text-xs font-medium text-ctaFg transition hover:bg-ctaHover sm:px-7 sm:py-3.5 sm:text-sm"
             >
               Launch Vaults
               <ArrowRight className="h-4 w-4" />
             </Link>
             <button
               onClick={openModal}
-              className="inline-flex items-center gap-2 rounded-2xl bg-surface/90 px-6 py-3.5 text-sm font-medium text-fg backdrop-blur-sm transition hover:bg-elevated"
+              className="inline-flex items-center gap-2 rounded-2xl bg-surface/90 px-5 py-3 text-xs font-medium text-fg backdrop-blur-sm transition hover:bg-elevated sm:px-6 sm:py-3.5 sm:text-sm"
             >
               <Wallet className="h-4 w-4 text-fgMuted" />
               {address ? "View Account" : "Connect Elysium"}
@@ -195,70 +195,76 @@ export function LandingPage() {
 
       <main className="mx-auto max-w-[1200px] space-y-14 px-4 pb-16 sm:space-y-20 sm:px-5 sm:pb-20">
         {/* Live Protocol Telemetry Strip */}
-        <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <div className="rounded-2xl bg-surface p-5 sm:p-6">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
+        <section className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+          <div className="min-w-0 rounded-2xl bg-surface p-3.5 sm:p-6">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
               Top Live Yield
             </div>
-            <div className="mt-2.5 font-mono text-2xl font-medium text-success tabular-nums sm:text-3xl">
+            <div className="mt-1.5 font-mono text-lg font-medium text-success tabular-nums sm:mt-2.5 sm:text-3xl">
               {topApr > 0 ? `+${topApr.toFixed(2)}%` : "0.00%"}
             </div>
-            <div className="mt-1 text-xs text-fgMuted">Annualized hourly funding</div>
+            <div className="mt-0.5 truncate text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
+              Annualized hourly funding
+            </div>
           </div>
 
-          <div className="rounded-2xl bg-surface p-5 sm:p-6">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
+          <div className="min-w-0 rounded-2xl bg-surface p-3.5 sm:p-6">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
               Elysium Liquidity
             </div>
-            <div className="mt-2.5 font-mono text-2xl font-medium text-fg tabular-nums sm:text-3xl">
+            <div className="mt-1.5 font-mono text-lg font-medium text-fg tabular-nums sm:mt-2.5 sm:text-3xl">
               {data ? fmtCompactUsd(data.coingecko.totalLiquidityUsd) : "$0"}
             </div>
-            <div className="mt-1 text-xs text-fgMuted">Verified via CoinGecko Pro</div>
+            <div className="mt-0.5 truncate text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
+              Verified via CoinGecko Pro
+            </div>
           </div>
 
-          <div className="rounded-2xl bg-surface p-5 sm:p-6">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
+          <div className="min-w-0 rounded-2xl bg-surface p-3.5 sm:p-6">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
               Safety Guards
             </div>
-            <div className="mt-2.5 font-mono text-2xl font-medium text-fg tabular-nums sm:text-3xl">
+            <div className="mt-1.5 font-mono text-lg font-medium text-fg tabular-nums sm:mt-2.5 sm:text-3xl">
               8 / 8
             </div>
-            <div className="mt-1 text-xs text-success">Passing live checks</div>
+            <div className="mt-0.5 truncate text-[11px] text-success sm:mt-1 sm:text-xs">
+              Passing live checks
+            </div>
           </div>
 
-          <div className="rounded-2xl bg-surface p-5 sm:p-6">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
+          <div className="min-w-0 rounded-2xl bg-surface p-3.5 sm:p-6">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
               Elysium Testnet
             </div>
-            <div className="mt-2.5 font-mono text-2xl font-medium text-fg tabular-nums sm:text-3xl">
+            <div className="mt-1.5 font-mono text-lg font-medium text-fg tabular-nums sm:mt-2.5 sm:text-3xl">
               {data?.elysium.blockNumber
                 ? `#${data.elysium.blockNumber.toLocaleString()}`
                 : "99801"}
             </div>
-            <div className="mt-1 text-xs text-fgMuted">
+            <div className="mt-0.5 truncate text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
               {data ? data.regime.label.replace(/-/g, " ") : "Weekend 24/7 Regime"}
             </div>
           </div>
         </section>
 
         {/* Interactive Delta Neutral Proof Simulator */}
-        <section className="rounded-3xl bg-surface p-6 sm:p-9">
-          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-            <div className="space-y-6 lg:col-span-6">
+        <section className="min-w-0 max-w-full overflow-hidden rounded-3xl bg-surface p-4 sm:p-9">
+          <div className="grid min-w-0 gap-6 sm:gap-8 lg:grid-cols-12 lg:items-center">
+            <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-6">
               <div>
                 <span className="rounded-full bg-inset px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-fgSecondary">
                   Interactive Proof
                 </span>
-                <h2 className="mt-3 text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                <h2 className="mt-3 text-xl font-semibold tracking-tight text-fg sm:text-3xl">
                   Stock swings cancel out.
                 </h2>
-                <p className="mt-1.5 text-sm text-fgSecondary">
+                <p className="mt-1.5 text-xs leading-relaxed text-fgSecondary sm:text-sm">
                   Move the price slider. Spot stock and short perpetual offset each other dollar for
                   dollar, leaving steady hourly funding yield.
                 </p>
               </div>
 
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              <div className="flex max-w-full gap-2 overflow-x-auto no-scrollbar pb-1">
                 {simList.map((m) => (
                   <button
                     key={m.coin}
@@ -325,13 +331,13 @@ export function LandingPage() {
               </div>
             </div>
 
-            <div className="space-y-3 rounded-2xl bg-inset p-5 sm:p-6 lg:col-span-6">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-fgSecondary">
+            <div className="min-w-0 space-y-3 rounded-2xl bg-inset p-4 sm:p-6 lg:col-span-6">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 truncate text-fgSecondary">
                   Spot {simMarket?.symbol ?? "HYPE"} Leg ({fmtUsd(legUsd)})
                 </span>
                 <span
-                  className={`font-mono font-medium tabular-nums ${
+                  className={`shrink-0 font-mono font-medium tabular-nums ${
                     spotPnl > 0 ? "text-success" : spotPnl < 0 ? "text-danger" : "text-fg"
                   }`}
                 >
@@ -340,12 +346,12 @@ export function LandingPage() {
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-fgSecondary">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 truncate text-fgSecondary">
                   Short {simMarket?.coin ?? "HYPE"} Perp ({fmtUsd(legUsd)})
                 </span>
                 <span
-                  className={`font-mono font-medium tabular-nums ${
+                  className={`shrink-0 font-mono font-medium tabular-nums ${
                     shortPnl > 0 ? "text-success" : shortPnl < 0 ? "text-danger" : "text-fg"
                   }`}
                 >
@@ -354,17 +360,17 @@ export function LandingPage() {
                 </span>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl bg-surface px-4 py-3 text-sm">
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3.5 py-3 text-xs sm:px-4 sm:text-sm">
                 <span className="font-medium text-fg">Net Stock Price Impact</span>
-                <span className="font-mono font-semibold text-fg tabular-nums">$0.00</span>
+                <span className="shrink-0 font-mono font-semibold text-fg tabular-nums">$0.00</span>
               </div>
 
               <div
-                className="flex items-center justify-between rounded-xl px-4 py-3.5 text-sm text-success"
+                className="flex items-center justify-between gap-2 rounded-xl px-3.5 py-3 text-xs text-success sm:px-4 sm:py-3.5 sm:text-sm"
                 style={{ backgroundColor: "var(--success-bg)" }}
               >
                 <span className="font-medium">Projected 1Y Funding Yield</span>
-                <span className="font-mono text-base font-semibold tabular-nums">
+                <span className="shrink-0 font-mono text-sm font-semibold tabular-nums sm:text-base">
                   +{fmtUsd(estYield1Y)}
                 </span>
               </div>

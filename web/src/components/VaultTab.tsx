@@ -620,10 +620,10 @@ export function VaultTab({
   const maxD = Math.max(d50, d25, d10, 1);
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4">
       {/* Category Pills + Quick Search above Horizontal Vault Picker */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 max-w-full gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           <button
             type="button"
             onClick={() => setPickerCategory("featured")}
@@ -680,7 +680,7 @@ export function VaultTab({
       </div>
 
       {/* Spacious Horizontal Vault Picker */}
-      <div className="flex gap-2 overflow-x-auto snap-x no-scrollbar pb-1">
+      <div className="flex max-w-full gap-2 overflow-x-auto snap-x no-scrollbar pb-1">
         {pickerMarkets.map((m) => {
           const active = m.coin === selectedMarket.coin;
           return (
@@ -765,7 +765,7 @@ export function VaultTab({
               </span>
             </div>
 
-            <div className="mt-7 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-4 sm:gap-4">
               <div>
                 <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
                   Realized APR
@@ -1041,7 +1041,7 @@ export function VaultTab({
         </div>
 
         {/* Sticky Desktop Action Card */}
-        <div className="hidden lg:sticky lg:top-24 lg:col-span-4 lg:block">
+        <div className="hidden min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:block">
           <div className="rounded-2xl bg-surface p-6">{ActionCardContent}</div>
         </div>
       </div>
@@ -1078,7 +1078,7 @@ export function VaultTab({
           onClick={() => setMobileSheetOpen(false)}
         >
           <div
-            className="w-full rounded-t-3xl bg-surface p-6 shadow-2xl pb-safe"
+            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-surface p-5 shadow-2xl pb-safe sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">
