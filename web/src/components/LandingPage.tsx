@@ -154,13 +154,13 @@ export function LandingPage() {
       {/* Full Bleed Animated Elysium Mythology Dither Hero Stage with Smooth Center Fade */}
       <section className="relative flex min-h-[72vh] items-center overflow-hidden py-16 sm:min-h-[82vh] sm:py-28">
         <DitherBackground variant="hero" />
-        {/* Soft center radial fade to highlight the headline cleanly over the temples */}
+        {/* Soft center radial fade so the Elysium temples stay visible behind the headline */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse 48% 44% at 50% 48%, var(--bg-canvas) 0%, transparent 100%)",
+              "radial-gradient(ellipse 46% 42% at 50% 48%, color-mix(in srgb, var(--bg-canvas) 72%, transparent) 0%, transparent 100%)",
           }}
         />
         <div className="relative z-10 mx-auto max-w-3xl px-5 text-center">

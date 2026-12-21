@@ -164,7 +164,7 @@ export function DitherBackground({ variant = "hero", className = "" }: DitherBac
           const edg = edgeField[idx];
 
           const centerAtten = isHero
-            ? Math.min(1, Math.max(0.08, (Math.hypot((nx - 0.5) * 1.42, (ny - 0.46) * 1.78) - 0.14) / 0.48))
+            ? Math.min(1, Math.max(0.28, (Math.hypot((nx - 0.5) * 1.55, (ny - 0.46) * 1.95) - 0.1) / 0.44))
             : 1;
 
           // Subtle breathing atmospheric shimmer
