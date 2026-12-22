@@ -11,8 +11,10 @@ import {
 import { ELYSIUM_TESTNET } from "./elysium";
 import type { Eip1193Provider } from "@/components/WalletContext";
 
-export const VAULT_ADDRESS = (process.env.NEXT_PUBLIC_VAULT_ADDRESS || "") as string;
-export const USDC_ADDRESS = (process.env.NEXT_PUBLIC_USDC_ADDRESS || "") as string;
+export const VAULT_ADDRESS = (process.env.NEXT_PUBLIC_VAULT_ADDRESS ||
+  "0x6fb196b9824c12009029e5a7437891188208bbb1") as string;
+export const USDC_ADDRESS = (process.env.NEXT_PUBLIC_USDC_ADDRESS ||
+  "0x011ed327f1b089f7b97f6bcbaacede627b05618c") as string;
 
 export function isOnChainVaultConfigured(): boolean {
   return isAddress(VAULT_ADDRESS) && isAddress(USDC_ADDRESS);

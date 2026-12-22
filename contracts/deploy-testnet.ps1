@@ -33,7 +33,7 @@ $env:PRIVATE_KEY = $PrivateKey
 
 Write-Host "Deploying YieldX contracts to Elysium Testnet (99801)..." -ForegroundColor Cyan
 Set-Location "$PSScriptRoot"
-forge script script/DeployYieldX.s.sol:DeployYieldX --rpc-url elysium_testnet --broadcast
+forge script script/DeployYieldX.s.sol:DeployYieldX --rpc-url elysium_testnet --broadcast --slow
 if ($LASTEXITCODE -ne 0) {
   throw "Foundry deployment failed."
 }

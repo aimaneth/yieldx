@@ -50,7 +50,7 @@ contract DeployYieldX is TestBase {
 
         // Bind deployer's HyperCore account & seed callback HYPE gas escrow
         vault.bindHyperCoreAccount(deployer, deployer);
-        vault.fundCallbackEscrow{value: 0.01 ether}();
+        vault.fundCallbackEscrow{value: 0.002 ether}();
 
         // Seed initial EL1Read snapshot & CoinGecko risk feed
         el1Read.setMarketSnapshot(

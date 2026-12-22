@@ -13,6 +13,10 @@
   },
   "vars": {
     "ELYSIUM_TESTNET_RPC": "https://testnet-rpc.elysium.kinetiq.xyz",
-    "ELYSIUM_MAINNET_RPC": "https://rpc.elysium.kinetiq.xyz"
+    "ELYSIUM_MAINNET_RPC": "https://rpc.elysium.kinetiq.xyz",
+    "NEXT_PUBLIC_VAULT_ADDRESS": "0x6fb196b9824c12009029e5a7437891188208bbb1",
+    "NEXT_PUBLIC_USDC_ADDRESS": "0x011ed327f1b089f7b97f6bcbaacede627b05618c",
+    "NEXT_PUBLIC_EL1READ_ADDRESS": "0xfbed09e5e84670646e86821cec1bff320aa55792",
+    "NEXT_PUBLIC_COREWRITER_ADDRESS": "0x244f37de0e7f352a26b3614b7830dc50714d9f8b"
   }
 }
