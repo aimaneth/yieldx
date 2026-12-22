@@ -9,6 +9,7 @@ import {
   HelpCircle,
   Moon,
   RefreshCw,
+  Search,
   Sun,
   Wallet,
 } from "lucide-react";
@@ -25,6 +26,7 @@ interface HeaderProps {
   theme: "dark" | "light";
   onToggleTheme: () => void;
   onOpenGuide: () => void;
+  onOpenSearch?: () => void;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
 }
@@ -36,6 +38,7 @@ export function Header({
   theme,
   onToggleTheme,
   onOpenGuide,
+  onOpenSearch,
   canInstallPwa,
   onInstallPwa,
 }: HeaderProps) {
@@ -116,6 +119,21 @@ export function Header({
             <BookOpen className="h-3.5 w-3.5" />
             <span>Docs</span>
           </Link>
+
+          {onOpenSearch && (
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              aria-label="Search vaults and markets"
+              className="flex items-center gap-1.5 rounded-xl bg-surface p-2 text-xs font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg sm:px-3"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Search</span>
+              <span className="hidden rounded bg-inset px-1.5 py-0.5 font-mono text-[9px] text-fgMuted lg:inline">
+                ⌘K
+              </span>
+            </button>
+          )}
 
           <button
             onClick={onOpenGuide}

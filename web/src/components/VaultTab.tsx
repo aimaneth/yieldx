@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Coins, Lock, Search, ShieldCheck, X } from "lucide-react";
+import { ArrowRight, Coins, Lock, Search, ShieldCheck, Star, X } from "lucide-react";
 import {
   CATEGORY_SHORT_LABEL,
   MARKET_CATEGORIES,
@@ -40,6 +40,12 @@ interface VaultTabProps {
   onRecordDeposit: (pos: VaultPosition, activity: ActivityItem) => void;
   onRecordWithdraw: (coin: string, redeemAmt: number, activity: ActivityItem) => void;
   onRecordActivity: (activity: ActivityItem) => void;
+  proMode?: boolean;
+  onToggleProMode?: () => void;
+  watchlist?: string[];
+  onToggleWatchlist?: (id: string) => void;
+  onOpenSearch?: () => void;
+  onToast?: (message: string, tone?: "success" | "info" | "danger") => void;
 }
 
 interface BacktestData {
@@ -57,6 +63,14 @@ interface BacktestData {
 
 type ActionMode = "DEPOSIT" | "WITHDRAW";
 type VaultSubTab = "performance" | "hedging" | "depth";
+type YieldHorizon = "1M" | "3M" | "6M" | "1Y";
+
+const HORIZON_MULT: Record<YieldHorizon, number> = {
+  "1M": 1 / 12,
+  "3M": 3 / 12,
+  "6M": 6 / 12,
+  "1Y": 1,
+};
 
 function RealBacktestChart({ backtest, loading }: { backtest: BacktestData | null; loading: boolean }) {
   if (loading && !backtest) {
@@ -122,10 +136,17 @@ export function VaultTab({
   position,
   onRecordDeposit,
   onRecordWithdraw,
+  proMode = false,
+  onToggleProMode,
+  watchlist = [],
+  onToggleWatchlist,
+  onOpenSearch,
+  onToast,
 }: VaultTabProps) {
   const { account, isVerified, isWatchOnly, getProvider, openModal: openWalletModal } = useWallet();
   const [actionMode, setActionMode] = useState<ActionMode>("DEPOSIT");
   const [subTab, setSubTab] = useState<VaultSubTab>("performance");
+  const [horizon, setHorizon] = useState<YieldHorizon>("1Y");
   const [withdrawShares, setWithdrawShares] = useState<number>(0);
   const [movePct, setMovePct] = useState<number>(15);
   const [backtestDays, setBacktestDays] = useState<7 | 21>(21);
@@ -133,10 +154,11 @@ export function VaultTab({
   const [btLoading, setBtLoading] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [liveL2, setLiveL2] = useState<L2Metrics | null>(null);
-  const [pickerCategory, setPickerCategory] = useState<"featured" | "arb" | MarketCategory>(
+  const [pickerCategory, setPickerCategory] = useState<"featured" | "arb" | "saved" | MarketCategory>(
     selectedCoin.startsWith("arb:") ? "arb" : "featured"
   );
   const [pickerQuery, setPickerQuery] = useState("");
+  const watchSet = useMemo(() => new Set(watchlist), [watchlist]);
 
   const isMetaMode = selectedCoin === "yxUSD";
   const activeArb = selectedCoin.startsWith("arb:")
@@ -242,15 +264,61 @@ export function VaultTab({
         );
       }
       if (pickerCategory === "featured") return Boolean(m.featured);
-      if (pickerCategory === "arb") return false;
+      if (pickerCategory === "arb" || pickerCategory === "saved") return false;
       return m.category === pickerCategory;
     });
     const top = list.slice(0, 24);
-    if (!isMetaMode && !activeArb && pickerCategory !== "arb" && !top.some((m) => m.coin === selectedMarket.coin)) {
+    if (
+      !isMetaMode &&
+      !activeArb &&
+      pickerCategory !== "arb" &&
+      pickerCategory !== "saved" &&
+      !top.some((m) => m.coin === selectedMarket.coin)
+    ) {
       return [selectedMarket, ...top];
     }
     return top;
   }, [data.hyperliquid.markets, pickerCategory, pickerQuery, isMetaMode, activeArb, selectedMarket]);
+
+  const savedPickerItems = useMemo(() => {
+    if (pickerCategory !== "saved") return [];
+    return watchlist
+      .map((id) => {
+        if (id === "yxUSD") {
+          return {
+            id: "yxUSD",
+            title: "yxUSD",
+            tag: "AUTO",
+            apr: data.yxUsd.blendedAprPct,
+            logoUrl: "",
+            useBrandIcon: true,
+          };
+        }
+        if (id.startsWith("arb:")) {
+          const arb = data.crossVenueArbs.find((a) => a.id === id);
+          if (!arb) return null;
+          return {
+            id: arb.id,
+            title: arb.canonicalSymbol,
+            tag: `${arb.longLeg.dex}↔${arb.shortLeg.dex}`,
+            apr: arb.netSpreadAprPct,
+            logoUrl: arb.logoUrl,
+            useBrandIcon: false,
+          };
+        }
+        const m = data.hyperliquid.markets.find((x) => x.coin === id);
+        if (!m) return null;
+        return {
+          id: m.coin,
+          title: m.symbol,
+          tag: undefined,
+          apr: m.fundingAprPct,
+          logoUrl: m.logoUrl,
+          useBrandIcon: false,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, [pickerCategory, watchlist, data]);
 
   const activeCoinKey = isMetaMode ? "yxUSD" : activeArb ? activeArb.id : selectedMarket.coin;
   const activeSymbol = isMetaMode ? "yxUSD" : activeArb ? activeArb.canonicalSymbol : selectedMarket.symbol;
@@ -300,6 +368,10 @@ export function VaultTab({
   const estAnnualYield = isMetaMode
     ? Math.round(depositUsd * (Math.max(0, displayApr) / 100))
     : Math.round(effectiveLeg * (Math.max(0, displayApr) / 100));
+  const horizonYieldUsd = Math.round(estAnnualYield * HORIZON_MULT[horizon]);
+  const dailyYieldUsd = estAnnualYield / 365;
+  const monthlyYieldUsd = estAnnualYield / 12;
+  const spreadVsTbill = displayApr - 4.2;
 
   const spotPnl = Math.round(effectiveLeg * (movePct / 100));
   const shortPnl = -spotPnl;
@@ -329,8 +401,10 @@ export function VaultTab({
       await mintTestnetUsdc(provider, walletAddress, 50_000);
       const refreshed = await readOnChainVaultBalances(walletAddress);
       setChainBal(refreshed);
+      onToast?.("Minted 50,000 Testnet USDC on Elysium 99801", "success");
     } catch (err) {
       setTxError(err instanceof Error ? err.message : "Faucet failed");
+      onToast?.("Testnet faucet transaction failed", "danger");
     } finally {
       setMinting(false);
     }
@@ -408,6 +482,7 @@ export function VaultTab({
         });
         setWithdrawShares(0);
         setTxPhase("SUCCESS");
+        onToast?.(`Redeemed ${redeemAmt.toLocaleString()} ${shareSymbol}`, "success");
       }, 1200);
       return;
     }
@@ -451,6 +526,12 @@ export function VaultTab({
         );
         setWithdrawShares(Math.round(newShares * 0.5));
         setTxPhase("SUCCESS");
+        onToast?.(
+          isMetaMode
+            ? `Deposited ${fmtUsd(depositUsd)} into yxUSD Auto Vault`
+            : `Opened ${activeSymbol} Cross-Venue Arb (${fmtUsd(depositUsd)})`,
+          "success"
+        );
       }, 1280);
       return;
     }
@@ -520,6 +601,7 @@ export function VaultTab({
       );
       setWithdrawShares(Math.round(newShares * 0.5));
       setTxPhase("SUCCESS");
+      onToast?.(`Deposited ${fmtUsd(depositUsd)} into ${selectedMarket.symbol} Vault`, "success");
     }, 1400);
   }
 
@@ -596,7 +678,47 @@ export function VaultTab({
             )}
           </div>
 
-          <div className="space-y-3 px-1 text-xs">
+          {/* Interactive Yield Horizon Calculator */}
+          <div className="rounded-xl bg-inset p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-fgMuted">Est. Earnings</span>
+              <div className="inline-flex gap-0.5 rounded-lg bg-surface p-0.5">
+                {(["1M", "3M", "6M", "1Y"] as YieldHorizon[]).map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    onClick={() => setHorizon(h)}
+                    className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-medium transition ${
+                      horizon === h ? "bg-cta text-ctaFg" : "text-fgMuted hover:text-fg"
+                    }`}
+                  >
+                    {h}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="mt-2.5 flex items-baseline justify-between gap-2">
+              <span className="font-mono text-lg font-semibold text-success tabular-nums">
+                +{fmtUsd(horizonYieldUsd)}
+              </span>
+              <span className="font-mono text-[11px] text-fgSecondary tabular-nums">
+                +{fmtUsd(dailyYieldUsd, 2)}/day
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-center justify-between text-[10px] text-fgMuted">
+              <span>
+                {spreadVsTbill > 0.5
+                  ? `+${spreadVsTbill.toFixed(1)}% above 4.2% T-Bill`
+                  : "Delta-neutral · $0 asset price risk"}
+              </span>
+              <span className="font-mono tabular-nums">
+                {displayApr > 0 ? "+" : ""}
+                {displayApr.toFixed(2)}% APR
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 px-1 text-xs">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 text-fgMuted">
                 You receive
@@ -607,12 +729,6 @@ export function VaultTab({
               </span>
               <span className="font-mono font-medium text-fg tabular-nums">
                 {depositUsd.toLocaleString()} {shareSymbol}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-fgMuted">Est. yearly yield</span>
-              <span className="font-mono font-medium text-success tabular-nums">
-                +{fmtUsd(estAnnualYield)}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -775,6 +891,30 @@ export function VaultTab({
               {data.crossVenueArbs.length}
             </span>
           </button>
+          {watchlist.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setPickerCategory("saved");
+                setPickerQuery("");
+              }}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                pickerCategory === "saved" && !pickerQuery
+                  ? "bg-cta text-ctaFg"
+                  : "bg-surface text-fgSecondary hover:bg-elevated hover:text-fg"
+              }`}
+            >
+              <Star className="h-3 w-3 fill-current" />
+              <span>Saved</span>
+              <span
+                className={`font-mono text-[10px] ${
+                  pickerCategory === "saved" && !pickerQuery ? "opacity-75" : "text-fgMuted"
+                }`}
+              >
+                {watchlist.length}
+              </span>
+            </button>
+          )}
           {MARKET_CATEGORIES.map((c) => {
             const active = pickerCategory === c.id && !pickerQuery;
             return (
@@ -797,25 +937,55 @@ export function VaultTab({
           })}
         </div>
 
-        <div className="flex w-full items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 sm:w-48">
-          <Search className="h-3 w-3 shrink-0 text-fgMuted" />
-          <input
-            type="text"
-            value={pickerQuery}
-            onChange={(e) => setPickerQuery(e.target.value)}
-            placeholder={`Search ${data.hyperliquid.markets.length} markets...`}
-            className="min-w-0 flex-1 bg-transparent text-[11px] text-fg placeholder:text-fgMuted outline-none"
-          />
-          {pickerQuery && (
-            <button
-              type="button"
-              onClick={() => setPickerQuery("")}
-              aria-label="Clear search"
-              className="text-fgMuted hover:text-fg"
-            >
-              <X className="h-3 w-3" />
-            </button>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          {onToggleProMode && (
+            <div className="inline-flex shrink-0 gap-0.5 rounded-full bg-surface p-0.5">
+              <button
+                type="button"
+                onClick={() => proMode && onToggleProMode()}
+                className={`rounded-full px-2.5 py-1 text-[10px] font-medium transition ${
+                  !proMode ? "bg-cta text-ctaFg" : "text-fgMuted hover:text-fg"
+                }`}
+              >
+                Simple
+              </button>
+              <button
+                type="button"
+                onClick={() => !proMode && onToggleProMode()}
+                className={`rounded-full px-2.5 py-1 text-[10px] font-medium transition ${
+                  proMode ? "bg-cta text-ctaFg" : "text-fgMuted hover:text-fg"
+                }`}
+              >
+                Pro
+              </button>
+            </div>
           )}
+
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 sm:w-44 sm:flex-none">
+            <Search className="h-3 w-3 shrink-0 text-fgMuted" />
+            <input
+              type="text"
+              value={pickerQuery}
+              onChange={(e) => setPickerQuery(e.target.value)}
+              onFocus={() => {
+                if (onOpenSearch && !pickerQuery) {
+                  // Allow inline typing cleanly; command palette opens from header or ⌘K
+                }
+              }}
+              placeholder={`Filter ${data.hyperliquid.markets.length}...`}
+              className="min-w-0 flex-1 bg-transparent text-[11px] text-fg placeholder:text-fgMuted outline-none"
+            />
+            {pickerQuery && (
+              <button
+                type="button"
+                onClick={() => setPickerQuery("")}
+                aria-label="Clear search"
+                className="text-fgMuted hover:text-fg"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -860,7 +1030,57 @@ export function VaultTab({
           </button>
         )}
 
-        {pickerCategory === "arb"
+        {pickerCategory === "saved" && !pickerQuery
+          ? savedPickerItems.map((item) => {
+              const active = selectedCoin === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    onSelectTicker(item.id);
+                    setResult(null);
+                  }}
+                  className={`inline-flex shrink-0 snap-start items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition ${
+                    active ? "bg-cta text-ctaFg" : "bg-surface text-fg hover:bg-elevated"
+                  }`}
+                >
+                  {item.useBrandIcon ? (
+                    <div
+                      className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full ${
+                        active ? "bg-ctaFg/15 text-ctaFg" : "bg-cta text-ctaFg"
+                      }`}
+                    >
+                      <YieldXLogo className="h-3 w-3" />
+                    </div>
+                  ) : (
+                    <TokenAvatar src={item.logoUrl} symbol={item.title} size={22} />
+                  )}
+                  <div className="leading-tight">
+                    <div className="flex items-center gap-1 text-xs font-semibold">
+                      <span>{item.title}</span>
+                      {item.tag && (
+                        <span
+                          className={`rounded px-1 py-px font-mono text-[8px] font-medium uppercase ${
+                            active ? "bg-ctaFg/15 text-ctaFg" : "bg-inset text-fgMuted"
+                          }`}
+                        >
+                          {item.tag}
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      className={`font-mono text-[10px] tabular-nums ${
+                        active ? "opacity-80" : item.apr > 0 ? "text-success" : item.apr < 0 ? "text-danger" : "text-fgMuted"
+                      }`}
+                    >
+                      {item.apr > 0 ? "+" : ""}
+                      {item.apr.toFixed(1)}%
+                    </div>
+                  </div>
+                </button>
+              );
+            })
+          : pickerCategory === "arb"
           ? pickerArbs.map((arb) => {
               const active = selectedCoin === arb.id;
               return (
@@ -941,6 +1161,9 @@ export function VaultTab({
               strategy={data.yxUsd}
               depositUsd={depositUsd}
               regimeLabel={data.regime.label}
+              proMode={proMode}
+              isStarred={watchSet.has("yxUSD")}
+              onToggleStar={onToggleWatchlist ? () => onToggleWatchlist("yxUSD") : undefined}
               onSelectSleeve={(coin) => {
                 setPickerCategory("featured");
                 onSelectTicker(coin);
@@ -950,7 +1173,13 @@ export function VaultTab({
           </div>
         ) : activeArb ? (
           <div className="min-w-0 lg:col-span-8">
-            <CrossVenueArbView arb={activeArb} depositUsd={depositUsd} />
+            <CrossVenueArbView
+              arb={activeArb}
+              depositUsd={depositUsd}
+              proMode={proMode}
+              isStarred={watchSet.has(activeArb.id)}
+              onToggleStar={onToggleWatchlist ? () => onToggleWatchlist(activeArb.id) : undefined}
+            />
           </div>
         ) : (
         <div className="min-w-0 space-y-4 lg:col-span-8">
@@ -964,6 +1193,26 @@ export function VaultTab({
                     <h2 className="text-lg font-semibold tracking-tight text-fg sm:text-xl">
                       {selectedMarket.symbol} Basis Vault
                     </h2>
+                    {onToggleWatchlist && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleWatchlist(selectedMarket.coin)}
+                        aria-label={
+                          watchSet.has(selectedMarket.coin)
+                            ? `Remove ${selectedMarket.symbol} from watchlist`
+                            : `Save ${selectedMarket.symbol} to watchlist`
+                        }
+                        className={`rounded-lg p-1 transition hover:bg-inset ${
+                          watchSet.has(selectedMarket.coin)
+                            ? "text-fg"
+                            : "text-fgMuted hover:text-fg"
+                        }`}
+                      >
+                        <Star
+                          className={`h-4 w-4 ${watchSet.has(selectedMarket.coin) ? "fill-current" : ""}`}
+                        />
+                      </button>
+                    )}
                     <span
                       className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium ${
                         selectedMarket.mainnetReady ? "text-success" : "bg-inset text-fgSecondary"
@@ -990,7 +1239,7 @@ export function VaultTab({
                 style={{ backgroundColor: "var(--success-bg)" }}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>8 / 8 Guards</span>
+                <span>{proMode ? "8 / 8 Guards" : "Auto-Protected"}</span>
                 <InfoTooltip
                   align="right"
                   title="All 8 Safety Guards Passing"
@@ -1002,7 +1251,7 @@ export function VaultTab({
             <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-4 sm:gap-4">
               <div>
                 <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-                  Realized APR
+                  {proMode ? "Realized APR" : "Yearly Return"}
                   <InfoTooltip
                     align="left"
                     title="Real Historical APR"
@@ -1024,25 +1273,34 @@ export function VaultTab({
 
               <div>
                 <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-                  Live Basis
+                  {proMode ? "Live Basis" : "Monthly Est."}
                   <InfoTooltip
-                    title="Mark vs Oracle Basis"
-                    body="Spread (bps) between perpetual price and underlying oracle. Positive basis drives hourly funding paid to shorts."
+                    title={proMode ? "Mark vs Oracle Basis" : "Estimated Monthly Payout"}
+                    body={
+                      proMode
+                        ? "Spread (bps) between perpetual price and underlying oracle. Positive basis drives hourly funding paid to shorts."
+                        : "Estimated monthly earnings on your hedged capital at the live return rate."
+                    }
                   />
                 </div>
                 <div
                   className={`mt-2 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
-                    selectedMarket.basisBps > 0
-                      ? "text-success"
-                      : selectedMarket.basisBps < 0
-                        ? "text-danger"
-                        : "text-fg"
+                    proMode
+                      ? selectedMarket.basisBps > 0
+                        ? "text-success"
+                        : selectedMarket.basisBps < 0
+                          ? "text-danger"
+                          : "text-fg"
+                      : "text-fg"
                   }`}
                 >
-                  {selectedMarket.basisBps >= 0 ? "+" : "−"}
-                  {Math.abs(selectedMarket.basisBps).toFixed(1)}
+                  {proMode
+                    ? `${selectedMarket.basisBps >= 0 ? "+" : "−"}${Math.abs(selectedMarket.basisBps).toFixed(1)}`
+                    : fmtUsd(monthlyYieldUsd)}
                 </div>
-                <div className="mt-1 text-[11px] text-fgMuted">bps spread</div>
+                <div className="mt-1 text-[11px] text-fgMuted">
+                  {proMode ? "bps spread" : `On ${fmtCompactUsd(effectiveLeg)} hedged`}
+                </div>
               </div>
 
               <div>
@@ -1056,22 +1314,30 @@ export function VaultTab({
                 <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
                   $0
                 </div>
-                <div className="mt-1 text-[11px] text-fgMuted">Delta-neutral</div>
+                <div className="mt-1 text-[11px] text-fgMuted">
+                  {proMode ? "Delta-neutral" : "Swings cancel out"}
+                </div>
               </div>
 
               <div>
                 <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-                  Capacity
+                  {proMode ? "Capacity" : "Daily Est."}
                   <InfoTooltip
                     align="right"
-                    title="Available Safe Capacity"
-                    body="Smallest of 5% of Elysium spot pool liquidity and 25% of HyperCore ±25bps book depth."
+                    title={proMode ? "Available Safe Capacity" : "Estimated Daily Payout"}
+                    body={
+                      proMode
+                        ? "Smallest of 5% of Elysium spot pool liquidity and 25% of HyperCore ±25bps book depth."
+                        : "Average daily funding earned on your current deposit."
+                    }
                   />
                 </div>
                 <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-                  {fmtCompactUsd(safeLegCapUsd)}
+                  {proMode ? fmtCompactUsd(safeLegCapUsd) : fmtUsd(dailyYieldUsd, 2)}
                 </div>
-                <div className="mt-1 text-[11px] text-fgMuted">Per-leg safe max</div>
+                <div className="mt-1 text-[11px] text-fgMuted">
+                  {proMode ? "Per-leg safe max" : "Auto-compounded"}
+                </div>
               </div>
             </div>
           </div>

@@ -1,10 +1,20 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ArrowUpRight, Trash2, Vault } from "lucide-react";
 import type { PortfolioState } from "@/lib/portfolio";
 import { TokenAvatar } from "./TokenAvatar";
 import { YieldXLogo } from "./YieldXLogo";
 import { fmtUsd, type MarketsPayload } from "./types";
+
+const SEGMENT_TONES = [
+  "var(--fg-primary)",
+  "var(--bar-3)",
+  "var(--bar-2)",
+  "var(--bar-1)",
+  "var(--fg-secondary)",
+  "var(--fg-muted)",
+];
 
 interface PortfolioTabProps {
   data: MarketsPayload;
@@ -19,6 +29,9 @@ export function PortfolioTab({
   onManageVault,
   onClearPortfolio,
 }: PortfolioTabProps) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [hoveredCoin, setHoveredCoin] = useState<string | null>(null);
+
   const positions = Object.values(portfolio.positions).filter((p) => p.shares > 0);
   const totalDeposited = positions.reduce((acc, p) => acc + p.shares, 0);
   const totalSpot = positions.reduce((acc, p) => acc + p.spotUsd, 0);
@@ -40,8 +53,34 @@ export function PortfolioTab({
     weightedAprNum += p.shares * apr;
   }
   const blendedApr = totalDeposited > 0 ? weightedAprNum / totalDeposited : 0;
-  const estYearlyYield = Math.round((totalDeposited / 2) * (blendedApr / 100));
+  const estYearlyYield = (totalDeposited / 2) * (blendedApr / 100);
   const estHourlyYield = estYearlyYield / (365 * 24);
+
+  useEffect(() => {
+    if (positions.length === 0 || estYearlyYield <= 0) return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [positions.length, estYearlyYield]);
+
+  const MAX_ELAPSED_SEC = 30 * 24 * 3600;
+  function accruedForPosition(shares: number, apr: number, updatedAt: string): number {
+    if (shares <= 0 || apr <= 0) return 0;
+    const ts = Date.parse(updatedAt);
+    if (!Number.isFinite(ts)) return 0;
+    const elapsedSec = Math.min(MAX_ELAPSED_SEC, Math.max(0, (nowMs - ts) / 1000));
+    const yearlyUsd = (shares / 2) * (apr / 100);
+    return yearlyUsd * (elapsedSec / 31_536_000);
+  }
+
+  const totalAccruedUsd = positions.reduce((acc, p) => {
+    const apr =
+      p.coin === "yxUSD"
+        ? Math.max(data.yxUsd.blendedAprPct, 0)
+        : p.coin.startsWith("arb:")
+          ? Math.max(data.crossVenueArbs.find((x) => x.id === p.coin)?.netSpreadAprPct ?? 0, 0)
+          : Math.max(data.hyperliquid.markets.find((x) => x.coin === p.coin)?.fundingAprPct ?? 0, 0);
+    return acc + accruedForPosition(p.shares, apr, p.updatedAt);
+  }, 0);
 
   return (
     <div className="space-y-4">
@@ -54,8 +93,15 @@ export function PortfolioTab({
           <div className="mt-1.5 font-mono text-lg font-medium text-fg tabular-nums sm:mt-2.5 sm:text-3xl">
             {fmtUsd(totalDeposited)}
           </div>
-          <div className="mt-0.5 text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
-            {positions.length} active vault{positions.length === 1 ? "" : "s"}
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
+            <span>
+              {positions.length} active vault{positions.length === 1 ? "" : "s"}
+            </span>
+            {totalAccruedUsd > 0 && (
+              <span className="font-mono font-medium text-success tabular-nums">
+                +{fmtUsd(totalAccruedUsd, totalAccruedUsd < 1 ? 4 : 2)} live
+              </span>
+            )}
           </div>
         </div>
 
@@ -81,7 +127,7 @@ export function PortfolioTab({
             Est. Yearly Yield
           </div>
           <div className="mt-1.5 font-mono text-lg font-medium text-success tabular-nums sm:mt-2.5 sm:text-3xl">
-            +{fmtUsd(estYearlyYield)}
+            +{fmtUsd(Math.round(estYearlyYield))}
           </div>
           <div className="mt-0.5 text-[11px] text-fgMuted sm:mt-1 sm:text-xs">Auto-compounded</div>
         </div>
@@ -139,6 +185,50 @@ export function PortfolioTab({
             </button>
           </div>
         ) : (
+          <div className="space-y-4">
+            {/* Monochrome Portfolio Composition Bar */}
+            {totalDeposited > 0 && (
+              <div className="space-y-2 rounded-xl bg-inset p-3.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-fgSecondary">
+                    {hoveredCoin
+                      ? (() => {
+                          const p = positions.find((x) => x.coin === hoveredCoin);
+                          if (!p) return "Portfolio Composition";
+                          const pct = Math.round((p.shares / totalDeposited) * 100);
+                          return `${p.symbol} · ${pct}% (${fmtUsd(p.shares)})`;
+                        })()
+                      : "Portfolio Composition"}
+                  </span>
+                  <span className="font-mono text-[10px] text-fgMuted tabular-nums">
+                    {fmtUsd(totalDeposited)}
+                  </span>
+                </div>
+                <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-surface">
+                  {positions.map((pos, idx) => {
+                    const pct = (pos.shares / totalDeposited) * 100;
+                    const dimmed = hoveredCoin !== null && hoveredCoin !== pos.coin;
+                    return (
+                      <button
+                        key={pos.coin}
+                        type="button"
+                        aria-label={`${pos.symbol} ${pct.toFixed(0)}%`}
+                        onMouseEnter={() => setHoveredCoin(pos.coin)}
+                        onMouseLeave={() => setHoveredCoin(null)}
+                        onClick={() => onManageVault(pos.coin)}
+                        className="h-full transition-all duration-300"
+                        style={{
+                          width: `${Math.max(2, pct)}%`,
+                          backgroundColor: SEGMENT_TONES[idx % SEGMENT_TONES.length],
+                          opacity: dimmed ? 0.3 : 1,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
           <div className="grid gap-3 md:grid-cols-2">
             {positions.map((pos) => {
               const isMeta = pos.coin === "yxUSD";
@@ -158,10 +248,16 @@ export function PortfolioTab({
               const receipt = isMeta ? "yxUSD" : isArb ? `yxARB-${pos.symbol}` : `yx${pos.symbol}`;
               const leg1Label = isMeta ? "Allocated" : isArb ? "Long Perp" : "Spot Leg";
               const leg2Label = isMeta ? "Hedged" : isArb ? "Short Perp" : "Short Leg";
+              const posAccrued = accruedForPosition(pos.shares, Math.max(0, apr), pos.updatedAt);
+              const highlighted = hoveredCoin === pos.coin;
               return (
                 <div
                   key={pos.coin}
-                  className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl bg-inset p-4 sm:p-5"
+                  onMouseEnter={() => setHoveredCoin(pos.coin)}
+                  onMouseLeave={() => setHoveredCoin(null)}
+                  className={`flex min-w-0 flex-col justify-between gap-4 rounded-2xl p-4 transition sm:p-5 ${
+                    highlighted ? "bg-elevated" : "bg-inset"
+                  }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-center gap-3">
@@ -210,6 +306,13 @@ export function PortfolioTab({
                     </div>
                   </div>
 
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-fgMuted">Live accrued funding</span>
+                    <span className="font-mono font-medium text-success tabular-nums">
+                      +{fmtUsd(posAccrued, posAccrued < 1 ? 5 : 2)}
+                    </span>
+                  </div>
+
                   <button
                     onClick={() => onManageVault(pos.coin)}
                     className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-cta py-2.5 text-xs font-medium text-ctaFg transition hover:bg-ctaHover"
@@ -220,6 +323,7 @@ export function PortfolioTab({
                 </div>
               );
             })}
+          </div>
           </div>
         )}
       </div>

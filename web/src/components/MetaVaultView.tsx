@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowUpRight, RefreshCw, ShieldCheck } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowUpRight, RefreshCw, RotateCcw, ShieldCheck, Star, Zap } from "lucide-react";
 import { CATEGORY_SHORT_LABEL } from "@/lib/hyperliquid";
 import type { YxUsdStrategy } from "@/lib/strategies";
 import { InfoTooltip } from "./InfoTooltip";
@@ -13,18 +13,126 @@ interface MetaVaultViewProps {
   strategy: YxUsdStrategy;
   depositUsd: number;
   regimeLabel: string;
+  proMode?: boolean;
+  isStarred?: boolean;
+  onToggleStar?: () => void;
   onSelectSleeve: (coin: string) => void;
 }
 
 type MetaSubTab = "allocation" | "rotation" | "caps";
 
+const SEGMENT_TONES = [
+  "var(--fg-primary)",
+  "var(--bar-3)",
+  "var(--bar-2)",
+  "var(--bar-1)",
+  "var(--fg-secondary)",
+  "var(--fg-muted)",
+];
+
+function computeSimulatedWeights(
+  strategy: YxUsdStrategy,
+  excludedCoin: string | null
+): { weights: Record<string, number>; blendedAprPct: number; grossAprPct: number } {
+  if (!excludedCoin) {
+    const weights: Record<string, number> = {};
+    for (const s of strategy.sleeves) weights[s.coin] = s.weightPct;
+    return {
+      weights,
+      blendedAprPct: strategy.blendedAprPct,
+      grossAprPct: strategy.grossAprPct,
+    };
+  }
+
+  const active = strategy.sleeves.filter((s) => s.coin !== excludedCoin);
+  const weights: Record<string, number> = { [excludedCoin]: 0 };
+
+  if (active.length === 0) {
+    return { weights, blendedAprPct: 0, grossAprPct: 0 };
+  }
+
+  // Cap at maxSleeveWeightPct unless fewer active sleeves require higher even weight
+  const effectiveCap = Math.max(
+    strategy.maxSleeveWeightPct,
+    Math.ceil(100 / active.length)
+  );
+
+  const raw = active.map((s) => s.weightPct || 1);
+  const locked = new Array<boolean>(active.length).fill(false);
+  const alloc = new Array<number>(active.length).fill(0);
+  let remaining = 100;
+
+  for (let pass = 0; pass < active.length; pass++) {
+    const freeIdx = active.map((_, i) => i).filter((i) => !locked[i]);
+    if (freeIdx.length === 0 || remaining <= 0) break;
+    const sum = freeIdx.reduce((a, i) => a + raw[i], 0) || 1;
+    let clamped = false;
+    for (const i of freeIdx) {
+      const share = (raw[i] / sum) * remaining;
+      if (share > effectiveCap) {
+        alloc[i] = effectiveCap;
+        locked[i] = true;
+        remaining -= effectiveCap;
+        clamped = true;
+      }
+    }
+    if (!clamped) {
+      for (const i of freeIdx) {
+        alloc[i] = (raw[i] / sum) * remaining;
+      }
+      remaining = 0;
+      break;
+    }
+  }
+
+  const ints = alloc.map((w) => Math.floor(w));
+  let diff = 100 - ints.reduce((a, b) => a + b, 0);
+  const order = alloc
+    .map((w, i) => ({ i, frac: w - Math.floor(w) }))
+    .sort((a, b) => b.frac - a.frac);
+  for (const item of order) {
+    if (diff <= 0) break;
+    if (ints[item.i] < effectiveCap) {
+      ints[item.i] += 1;
+      diff -= 1;
+    }
+  }
+
+  active.forEach((s, i) => {
+    weights[s.coin] = ints[i];
+  });
+
+  const grossAprPct = Number(
+    active.reduce((acc, s, i) => acc + (ints[i] / 100) * s.fundingAprPct, 0).toFixed(2)
+  );
+  const blendedAprPct = Number((grossAprPct * (1 - strategy.performanceFeePct / 100)).toFixed(2));
+  return { weights, blendedAprPct, grossAprPct };
+}
+
 export function MetaVaultView({
   strategy,
   depositUsd,
   regimeLabel,
+  proMode = false,
+  isStarred = false,
+  onToggleStar,
   onSelectSleeve,
 }: MetaVaultViewProps) {
   const [subTab, setSubTab] = useState<MetaSubTab>("allocation");
+  const [hoveredCoin, setHoveredCoin] = useState<string | null>(null);
+  const [simulatedExcludedCoin, setSimulatedExcludedCoin] = useState<string | null>(null);
+
+  const sim = useMemo(
+    () => computeSimulatedWeights(strategy, simulatedExcludedCoin),
+    [strategy, simulatedExcludedCoin]
+  );
+
+  const excludedSleeve = simulatedExcludedCoin
+    ? strategy.sleeves.find((s) => s.coin === simulatedExcludedCoin)
+    : null;
+  const activeCount = excludedSleeve ? Math.max(0, strategy.activeSleevesCount - 1) : strategy.activeSleevesCount;
+  const monthlyEstUsd = Math.round((depositUsd * (Math.max(0, sim.blendedAprPct) / 100)) / 12);
+  const topSleeveCoin = strategy.sleeves[0]?.coin ?? null;
 
   return (
     <div className="min-w-0 space-y-4">
@@ -40,16 +148,29 @@ export function MetaVaultView({
                 <h2 className="text-lg font-semibold tracking-tight text-fg sm:text-xl">
                   yxUSD Auto Vault
                 </h2>
+                {onToggleStar && (
+                  <button
+                    type="button"
+                    onClick={onToggleStar}
+                    aria-label={isStarred ? "Remove yxUSD from watchlist" : "Save yxUSD to watchlist"}
+                    className={`rounded-lg p-1 transition hover:bg-inset ${
+                      isStarred ? "text-fg" : "text-fgMuted hover:text-fg"
+                    }`}
+                  >
+                    <Star className={`h-4 w-4 ${isStarred ? "fill-current" : ""}`} />
+                  </button>
+                )}
                 <span
                   className="rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium text-success"
                   style={{ backgroundColor: "var(--success-bg)" }}
                 >
-                  Auto-Rotating · {strategy.activeSleevesCount} Sleeves
+                  {excludedSleeve ? `Stress Test · ${activeCount} Sleeves` : `Auto-Rotating · ${activeCount} Sleeves`}
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-fgMuted">
-                Single-deposit yield dollar auto-allocated across top positive-funding vaults ·{" "}
-                {regimeLabel}
+                {proMode
+                  ? `Single-deposit yield dollar auto-allocated across top positive-funding vaults · ${regimeLabel}`
+                  : "One USDC deposit automatically split across top earning vaults"}
               </p>
             </div>
           </div>
@@ -59,7 +180,7 @@ export function MetaVaultView({
             style={{ backgroundColor: "var(--success-bg)" }}
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span>8 / 8 Guards</span>
+            <span>{proMode ? "8 / 8 Guards" : "Auto-Protected"}</span>
             <InfoTooltip
               align="right"
               title="Meta-Vault Safety Layer"
@@ -71,7 +192,7 @@ export function MetaVaultView({
         <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-4 sm:gap-4">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              Net Blended APR
+              {proMode ? "Net Blended APR" : "Yearly Return"}
               <InfoTooltip
                 align="left"
                 title="Weighted Net Yield"
@@ -80,30 +201,38 @@ export function MetaVaultView({
             </div>
             <div
               className={`mt-2 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
-                strategy.blendedAprPct > 0 ? "text-success" : "text-fg"
+                sim.blendedAprPct > 0 ? "text-success" : "text-fg"
               }`}
             >
-              {strategy.blendedAprPct > 0 ? "+" : ""}
-              {strategy.blendedAprPct.toFixed(2)}%
+              {sim.blendedAprPct > 0 ? "+" : ""}
+              {sim.blendedAprPct.toFixed(2)}%
             </div>
             <div className="mt-1 text-[11px] text-fgMuted">
-              Gross +{strategy.grossAprPct.toFixed(2)}% · {strategy.performanceFeePct}% fee
+              {proMode
+                ? `Gross +${sim.grossAprPct.toFixed(2)}% · ${strategy.performanceFeePct}% fee`
+                : excludedSleeve
+                  ? `After rotating out ${excludedSleeve.symbol}`
+                  : "After 10% yield fee"}
             </div>
           </div>
 
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              Active Sleeves
+              {proMode ? "Active Sleeves" : "Monthly Est."}
               <InfoTooltip
-                title="Diversified Basket"
-                body="Capital rotates only into liquid markets with positive funding and deep open interest. Negative-funding markets are excluded automatically."
+                title={proMode ? "Diversified Basket" : "Estimated Monthly Payout"}
+                body={
+                  proMode
+                    ? "Capital rotates only into liquid markets with positive funding and deep open interest. Negative-funding markets are excluded automatically."
+                    : "Estimated monthly earnings on your current deposit amount at the live blended APR."
+                }
               />
             </div>
             <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-              {strategy.activeSleevesCount}
+              {proMode ? activeCount : fmtUsd(monthlyEstUsd)}
             </div>
             <div className="mt-1 text-[11px] text-fgMuted">
-              Max {strategy.maxSleeveWeightPct}% per sleeve
+              {proMode ? `Max ${strategy.maxSleeveWeightPct}% per sleeve` : `On ${fmtCompactUsd(depositUsd)} deposit`}
             </div>
           </div>
 
@@ -118,23 +247,31 @@ export function MetaVaultView({
             <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
               $0
             </div>
-            <div className="mt-1 text-[11px] text-fgMuted">Delta-neutral</div>
+            <div className="mt-1 text-[11px] text-fgMuted">
+              {proMode ? "Delta-neutral" : "Swings cancel out"}
+            </div>
           </div>
 
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              Safe Capacity
+              {proMode ? "Safe Capacity" : "Active Vaults"}
               <InfoTooltip
                 align="right"
-                title="Aggregated Safe Cap"
-                body="Combined safe capacity across all active sleeves bounded by CoinGecko spot pool depth and EL1Read HyperCore liquidity."
+                title={proMode ? "Aggregated Safe Cap" : "Automatic Diversification"}
+                body={
+                  proMode
+                    ? "Combined safe capacity across all active sleeves bounded by CoinGecko spot pool depth and EL1Read HyperCore liquidity."
+                    : "Your deposit stays spread across multiple liquid markets with a 30% max limit per vault."
+                }
               />
             </div>
             <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-              {fmtCompactUsd(strategy.totalSafeCapacityUsd)}
+              {proMode ? fmtCompactUsd(strategy.totalSafeCapacityUsd) : activeCount}
             </div>
             <div className="mt-1 text-[11px] text-fgMuted">
-              {fmtCompactUsd(strategy.totalUnderlyingOiUsd)} OI
+              {proMode
+                ? `${fmtCompactUsd(strategy.totalUnderlyingOiUsd)} OI`
+                : `Max ${strategy.maxSleeveWeightPct}% each`}
             </div>
           </div>
         </div>
@@ -142,7 +279,7 @@ export function MetaVaultView({
 
       {/* Module 2: Sub-Tabbed Detail Card */}
       <div className="space-y-5 rounded-2xl bg-surface p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="inline-flex gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1">
             {(
               [
@@ -164,63 +301,206 @@ export function MetaVaultView({
             ))}
           </div>
 
-          <span className="rounded-full bg-inset px-2.5 py-1 font-mono text-[10px] text-fgMuted">
-            {strategy.excludedNegativeCount} negative excluded
-          </span>
+          <div className="flex items-center gap-2">
+            {subTab === "allocation" && topSleeveCoin && (
+              excludedSleeve ? (
+                <button
+                  type="button"
+                  onClick={() => setSimulatedExcludedCoin(null)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-cta px-3 py-1 text-[11px] font-medium text-ctaFg transition hover:bg-ctaHover"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset Live
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSimulatedExcludedCoin(topSleeveCoin)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-inset px-3 py-1 text-[11px] font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg"
+                >
+                  <Zap className="h-3 w-3" />
+                  Test Auto-Rotation
+                </button>
+              )
+            )}
+            {proMode && (
+              <span className="hidden rounded-full bg-inset px-2.5 py-1 font-mono text-[10px] text-fgMuted sm:inline">
+                {strategy.excludedNegativeCount} negative excluded
+              </span>
+            )}
+          </div>
         </div>
 
         {subTab === "allocation" && (
-          <div className="space-y-2.5">
-            {strategy.sleeves.map((s) => (
+          <div className="space-y-3.5">
+            {/* Stress-Test Active Banner */}
+            {excludedSleeve && (
               <div
-                key={s.coin}
-                className="flex flex-wrap items-center gap-3 rounded-xl bg-inset p-3.5 sm:flex-nowrap sm:p-4"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3 text-xs text-fg"
+                style={{ backgroundColor: "var(--success-bg)" }}
               >
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <TokenAvatar src={s.logoUrl} symbol={s.symbol} size={28} />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-fg">{s.symbol}</span>
-                      <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase text-fgSecondary">
-                        {s.dex}
-                      </span>
-                      <span className="hidden rounded bg-surface px-1.5 py-0.5 text-[9px] text-fgMuted sm:inline">
-                        {CATEGORY_SHORT_LABEL[s.category]}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 font-mono text-[10px] text-fgMuted tabular-nums">
-                      OI {fmtCompactUsd(s.openInterestUsd)} · Cap {fmtCompactUsd(s.safeCapUsd)}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex w-full items-center gap-3 sm:w-44">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface">
-                    <div
-                      className="h-full rounded-full bg-fg transition-all duration-300"
-                      style={{ width: `${Math.min(100, (s.weightPct / strategy.maxSleeveWeightPct) * 100)}%` }}
-                    />
-                  </div>
-                  <span className="w-9 text-right font-mono text-xs font-medium text-fg tabular-nums">
-                    {s.weightPct}%
-                  </span>
-                </div>
-
-                <div className="ml-auto flex items-center gap-3">
-                  <span className="font-mono text-xs font-semibold text-success tabular-nums">
-                    +{s.fundingAprPct.toFixed(2)}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onSelectSleeve(s.coin)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1.5 text-[11px] font-medium text-fg transition hover:bg-elevated"
-                  >
-                    Inspect
-                    <ArrowUpRight className="h-3 w-3" />
-                  </button>
-                </div>
+                <span>
+                  <strong className="text-success">Stress Test Active:</strong> If{" "}
+                  <strong>{excludedSleeve.symbol}</strong> funding flips negative,{" "}
+                  <strong>yxUSD</strong> auto-exits it to <span className="font-mono">0%</span> and
+                  rotates capital. New Net APR:{" "}
+                  <strong className="font-mono text-success">
+                    +{sim.blendedAprPct.toFixed(2)}%
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSimulatedExcludedCoin(null)}
+                  className="font-medium text-fg underline underline-offset-2"
+                >
+                  Reset
+                </button>
               </div>
-            ))}
+            )}
+
+            {/* Interactive Proportional Monochrome Stacked Bar */}
+            <div className="space-y-2 rounded-xl bg-inset p-3.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-medium text-fgSecondary">
+                  {hoveredCoin
+                    ? (() => {
+                        const s = strategy.sleeves.find((x) => x.coin === hoveredCoin);
+                        return s
+                          ? `${s.symbol} · ${sim.weights[s.coin] ?? 0}% (${fmtUsd(
+                              Math.round((depositUsd * (sim.weights[s.coin] ?? 0)) / 100)
+                            )})`
+                          : "Live Weight Distribution";
+                      })()
+                    : "Live Weight Distribution (hover or tap any sleeve)"}
+                </span>
+                <span className="font-mono text-[10px] text-fgMuted tabular-nums">100%</span>
+              </div>
+
+              <div className="flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-surface">
+                {strategy.sleeves.map((s, idx) => {
+                  const w = sim.weights[s.coin] ?? 0;
+                  if (w <= 0) return null;
+                  const dimmed = hoveredCoin !== null && hoveredCoin !== s.coin;
+                  return (
+                    <button
+                      key={s.coin}
+                      type="button"
+                      aria-label={`${s.symbol} ${w}%`}
+                      onMouseEnter={() => setHoveredCoin(s.coin)}
+                      onMouseLeave={() => setHoveredCoin(null)}
+                      onClick={() =>
+                        setHoveredCoin((prev) => (prev === s.coin ? null : s.coin))
+                      }
+                      className="h-full transition-all duration-300"
+                      style={{
+                        width: `${w}%`,
+                        backgroundColor: SEGMENT_TONES[idx % SEGMENT_TONES.length],
+                        opacity: dimmed ? 0.3 : 1,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Sleeve Rows */}
+            <div className="space-y-2">
+              {strategy.sleeves.map((s, idx) => {
+                const weight = sim.weights[s.coin] ?? 0;
+                const isExcluded = s.coin === simulatedExcludedCoin;
+                const isHovered = hoveredCoin === s.coin;
+                return (
+                  <div
+                    key={s.coin}
+                    onMouseEnter={() => setHoveredCoin(s.coin)}
+                    onMouseLeave={() => setHoveredCoin(null)}
+                    className={`flex flex-wrap items-center gap-3 rounded-xl p-3.5 transition sm:flex-nowrap sm:p-4 ${
+                      isHovered ? "bg-elevated" : "bg-inset"
+                    } ${isExcluded ? "opacity-60" : ""}`}
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: isExcluded
+                            ? "var(--danger)"
+                            : SEGMENT_TONES[idx % SEGMENT_TONES.length],
+                        }}
+                      />
+                      <TokenAvatar src={s.logoUrl} symbol={s.symbol} size={28} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-semibold text-fg">{s.symbol}</span>
+                          <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase text-fgSecondary">
+                            {s.dex}
+                          </span>
+                          <span className="hidden rounded bg-surface px-1.5 py-0.5 text-[9px] text-fgMuted sm:inline">
+                            {CATEGORY_SHORT_LABEL[s.category]}
+                          </span>
+                          {isExcluded && (
+                            <span
+                              className="rounded px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase text-danger"
+                              style={{ backgroundColor: "var(--danger-bg)" }}
+                            >
+                              Auto-Exited
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 font-mono text-[10px] text-fgMuted tabular-nums">
+                          {proMode
+                            ? `OI ${fmtCompactUsd(s.openInterestUsd)} · Cap ${fmtCompactUsd(s.safeCapUsd)}`
+                            : `Your split: ${fmtUsd(Math.round((depositUsd * weight) / 100))}`}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex w-full items-center gap-3 sm:w-40">
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${Math.min(100, (weight / Math.max(strategy.maxSleeveWeightPct, weight, 1)) * 100)}%`,
+                            backgroundColor: isExcluded
+                              ? "var(--danger)"
+                              : SEGMENT_TONES[idx % SEGMENT_TONES.length],
+                          }}
+                        />
+                      </div>
+                      <span className="w-9 text-right font-mono text-xs font-medium text-fg tabular-nums">
+                        {weight}%
+                      </span>
+                    </div>
+
+                    <div className="ml-auto flex items-center gap-2">
+                      <span
+                        className={`font-mono text-xs font-semibold tabular-nums ${
+                          isExcluded ? "text-danger line-through" : "text-success"
+                        }`}
+                      >
+                        +{s.fundingAprPct.toFixed(2)}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSimulatedExcludedCoin((prev) => (prev === s.coin ? null : s.coin))
+                        }
+                        className="hidden rounded-lg bg-surface px-2 py-1.5 text-[10px] font-medium text-fgSecondary transition hover:bg-cta hover:text-ctaFg sm:inline-flex"
+                      >
+                        {isExcluded ? "Restore" : "Drop"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectSleeve(s.coin)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1.5 text-[11px] font-medium text-fg transition hover:bg-elevated"
+                      >
+                        Inspect
+                        <ArrowUpRight className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -241,7 +521,7 @@ export function MetaVaultView({
                 {
                   num: "03",
                   title: "Auto-Exit Protection",
-                  desc: "YieldXMetaVault.autoRotate() pulls idle liquidity out of paused or zero/negative-basis vaults.",
+                  desc: "YieldXMetaVault.autoRotate() pulls idle liquidity out of paused, stale, divergent, or negative-basis vaults.",
                 },
               ].map((step) => (
                 <div key={step.num} className="rounded-xl bg-inset p-4">
@@ -267,10 +547,12 @@ export function MetaVaultView({
                   <div key={s.coin} className="rounded-lg bg-surface p-2.5 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-medium text-fg">{s.symbol}</span>
-                      <span className="font-mono text-[10px] text-fgMuted">{s.weightPct}%</span>
+                      <span className="font-mono text-[10px] text-fgMuted">
+                        {sim.weights[s.coin] ?? 0}%
+                      </span>
                     </div>
                     <div className="mt-1 font-mono text-xs font-medium text-fg tabular-nums">
-                      {fmtUsd(Math.round((depositUsd * s.weightPct) / 100))}
+                      {fmtUsd(Math.round((depositUsd * (sim.weights[s.coin] ?? 0)) / 100))}
                     </div>
                   </div>
                 ))}

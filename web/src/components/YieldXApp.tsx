@@ -11,11 +11,13 @@ import {
   type PortfolioState,
   type VaultPosition,
 } from "@/lib/portfolio";
+import { CommandPalette } from "./CommandPalette";
 import { GuideModal } from "./GuideModal";
 import { Header } from "./Header";
 import { PortfolioTab } from "./PortfolioTab";
 import { ProofLabTab } from "./ProofLabTab";
 import { ScannerTab } from "./ScannerTab";
+import { ToastStack, type ToastItem } from "./ToastBanner";
 import { TokenAvatar } from "./TokenAvatar";
 import { VaultTab } from "./VaultTab";
 import { useWallet } from "./WalletContext";
@@ -38,8 +40,86 @@ export function YieldXApp() {
   const [selectedCoin, setSelectedCoin] = useState<string>("yxUSD");
   const [depositUsd, setDepositUsd] = useState<number>(50_000);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [proMode, setProMode] = useState(false);
+  const [watchlist, setWatchlist] = useState<string[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [portfolio, setPortfolio] = useState<PortfolioState>({ positions: {}, activities: [] });
+
+  const pushToast = useCallback((message: string, tone: ToastItem["tone"] = "info") => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3200);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // Hydrate persisted UI preferences (client-only to prevent SSR mismatch)
+  useEffect(() => {
+    try {
+      const savedMode = localStorage.getItem("yieldx-ui-mode");
+      if (savedMode === "pro") setProMode(true);
+      const rawWatch = localStorage.getItem("yieldx-watchlist-v1");
+      if (rawWatch) {
+        const parsed = JSON.parse(rawWatch);
+        if (Array.isArray(parsed)) setWatchlist(parsed.filter((x) => typeof x === "string"));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleProMode = useCallback(() => {
+    setProMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("yieldx-ui-mode", next ? "pro" : "simple");
+      } catch {}
+      pushToast(next ? "Switched to Pro view" : "Switched to Simple view", "info");
+      return next;
+    });
+  }, [pushToast]);
+
+  const toggleWatchlist = useCallback(
+    (id: string) => {
+      setWatchlist((prev) => {
+        const exists = prev.includes(id);
+        const next = exists ? prev.filter((x) => x !== id) : [id, ...prev].slice(0, 24);
+        try {
+          localStorage.setItem("yieldx-watchlist-v1", JSON.stringify(next));
+        } catch {}
+        const label = id.replace("arb:", "").replace(/^[^:]+:/, "");
+        pushToast(exists ? `Removed ${label} from watchlist` : `Saved ${label} to watchlist`, "success");
+        return next;
+      });
+    },
+    [pushToast]
+  );
+
+  // Global Cmd+K / Ctrl+K / "/" quick search shortcut
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+        return;
+      }
+      if (e.key === "/" && !searchOpen) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+          e.preventDefault();
+          setSearchOpen(true);
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [searchOpen]);
 
   // Hydrate ?vault= param
   useEffect(() => {
@@ -159,6 +239,7 @@ export function YieldXApp() {
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenGuide={() => setGuideOpen(true)}
+        onOpenSearch={() => setSearchOpen(true)}
         canInstallPwa={canInstall}
         onInstallPwa={promptInstall}
       />
@@ -245,6 +326,12 @@ export function YieldXApp() {
                   onRecordDeposit={recordDeposit}
                   onRecordWithdraw={recordWithdraw}
                   onRecordActivity={recordActivity}
+                  proMode={proMode}
+                  onToggleProMode={toggleProMode}
+                  watchlist={watchlist}
+                  onToggleWatchlist={toggleWatchlist}
+                  onOpenSearch={() => setSearchOpen(true)}
+                  onToast={pushToast}
                 />
               )}
               {tab === "scanner" && (
@@ -322,6 +409,20 @@ export function YieldXApp() {
       </nav>
 
       <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+      {data && (
+        <CommandPalette
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          data={data}
+          watchlist={watchlist}
+          onToggleWatchlist={toggleWatchlist}
+          onSelectVault={(coin) => {
+            setSelectedCoin(coin);
+            setTab("vault");
+          }}
+        />
+      )}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, Star } from "lucide-react";
 import type { L2Metrics } from "@/lib/hyperliquid";
 import type { CrossVenueArb } from "@/lib/strategies";
 import { InfoTooltip } from "./InfoTooltip";
@@ -11,6 +11,9 @@ import { fmtCompactUsd, fmtUsd } from "./types";
 interface CrossVenueArbViewProps {
   arb: CrossVenueArb;
   depositUsd: number;
+  proMode?: boolean;
+  isStarred?: boolean;
+  onToggleStar?: () => void;
 }
 
 type ArbSubTab = "legs" | "how" | "depth";
@@ -66,7 +69,13 @@ function DepthPanel({ label, coin, l2 }: { label: string; coin: string; l2: L2Me
   );
 }
 
-export function CrossVenueArbView({ arb, depositUsd }: CrossVenueArbViewProps) {
+export function CrossVenueArbView({
+  arb,
+  depositUsd,
+  proMode = false,
+  isStarred = false,
+  onToggleStar,
+}: CrossVenueArbViewProps) {
   const [subTab, setSubTab] = useState<ArbSubTab>("legs");
   const [movePct, setMovePct] = useState(15);
   const [longL2, setLongL2] = useState<L2Metrics | null>(null);
@@ -98,6 +107,7 @@ export function CrossVenueArbView({ arb, depositUsd }: CrossVenueArbViewProps) {
   const effectiveLeg = Math.min(Math.round(depositUsd / 2), arb.safeLegCapUsd);
   const longPnl = Math.round(effectiveLeg * (movePct / 100));
   const shortPnl = -longPnl;
+  const monthlyEstUsd = Math.round((effectiveLeg * (Math.max(0, arb.netSpreadAprPct) / 100)) / 12);
 
   return (
     <div className="min-w-0 space-y-4">
@@ -111,12 +121,26 @@ export function CrossVenueArbView({ arb, depositUsd }: CrossVenueArbViewProps) {
                 <h2 className="text-lg font-semibold tracking-tight text-fg sm:text-xl">
                   {arb.canonicalSymbol} Cross-Venue Arb
                 </h2>
+                {onToggleStar && (
+                  <button
+                    type="button"
+                    onClick={onToggleStar}
+                    aria-label={isStarred ? "Remove from watchlist" : "Save to watchlist"}
+                    className={`rounded-lg p-1 transition hover:bg-inset ${
+                      isStarred ? "text-fg" : "text-fgMuted hover:text-fg"
+                    }`}
+                  >
+                    <Star className={`h-4 w-4 ${isStarred ? "fill-current" : ""}`} />
+                  </button>
+                )}
                 <span className="rounded-full bg-inset px-2.5 py-0.5 font-mono text-[10px] font-medium text-fgSecondary">
                   Perp-to-Perp · Zero Spot Pool
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-fgMuted">
-                Long {arb.longLeg.coin} + Short {arb.shortLeg.coin} via ElysiumCoreWriter
+                {proMode
+                  ? `Long ${arb.longLeg.coin} + Short ${arb.shortLeg.coin} via ElysiumCoreWriter`
+                  : `Pairs two ${arb.canonicalSymbol} markets to capture their rate gap`}
               </p>
             </div>
           </div>
@@ -126,7 +150,7 @@ export function CrossVenueArbView({ arb, depositUsd }: CrossVenueArbViewProps) {
             style={{ backgroundColor: "var(--success-bg)" }}
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Dual-Venue Guard</span>
+            <span>{proMode ? "Dual-Venue Guard" : "Auto-Protected"}</span>
             <InfoTooltip
               align="right"
               title="Paired Venue Checks"
@@ -138,7 +162,7 @@ export function CrossVenueArbView({ arb, depositUsd }: CrossVenueArbViewProps) {
         <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-4 sm:gap-4">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              Net Spread APR
+              {proMode ? "Net Spread APR" : "Yearly Spread"}
               <InfoTooltip
                 align="left"
                 title="Annualized Funding Spread"
@@ -160,17 +184,24 @@ export function CrossVenueArbView({ arb, depositUsd }: CrossVenueArbViewProps) {
 
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              Mark Parity
+              {proMode ? "Mark Parity" : "Monthly Est."}
               <InfoTooltip
-                title="Cross-Venue Price Diff"
-                body="Mark price spread between both venues. On-chain contract reverts if parity drifts past 150 bps."
+                title={proMode ? "Cross-Venue Price Diff" : "Estimated Monthly Payout"}
+                body={
+                  proMode
+                    ? "Mark price spread between both venues. On-chain contract reverts if parity drifts past 150 bps."
+                    : "Estimated monthly earnings on the hedged capital at the live net spread."
+                }
               />
             </div>
             <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-              {arb.markSpreadBps >= 0 ? "+" : "−"}
-              {Math.abs(arb.markSpreadBps).toFixed(1)}
+              {proMode
+                ? `${arb.markSpreadBps >= 0 ? "+" : "−"}${Math.abs(arb.markSpreadBps).toFixed(1)}`
+                : fmtUsd(monthlyEstUsd)}
             </div>
-            <div className="mt-1 text-[11px] text-fgMuted">bps (≤150 max)</div>
+            <div className="mt-1 text-[11px] text-fgMuted">
+              {proMode ? "bps (≤150 max)" : `On ${fmtCompactUsd(effectiveLeg)}/leg`}
+            </div>
           </div>
 
           <div className="min-w-0">
@@ -184,23 +215,29 @@ export function CrossVenueArbView({ arb, depositUsd }: CrossVenueArbViewProps) {
             <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
               $0
             </div>
-            <div className="mt-1 text-[11px] text-fgMuted">1× Long / 1× Short</div>
+            <div className="mt-1 text-[11px] text-fgMuted">
+              {proMode ? "1× Long / 1× Short" : "Fully hedged"}
+            </div>
           </div>
 
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              Safe Capacity
+              {proMode ? "Safe Capacity" : "Pairs Active"}
               <InfoTooltip
                 align="right"
-                title="Dual-Leg Cap"
-                body="Bounded by the thinner of the two venues so both legs execute symmetrically without unhedged slippage."
+                title={proMode ? "Dual-Leg Cap" : "Venues Paired"}
+                body={
+                  proMode
+                    ? "Bounded by the thinner of the two venues so both legs execute symmetrically without unhedged slippage."
+                    : "Opens equal opposing positions across both HyperCore venues simultaneously."
+                }
               />
             </div>
             <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-              {fmtCompactUsd(arb.safeLegCapUsd)}
+              {proMode ? fmtCompactUsd(arb.safeLegCapUsd) : `${arb.longLeg.dex} / ${arb.shortLeg.dex}`}
             </div>
             <div className="mt-1 text-[11px] text-fgMuted">
-              Min OI {fmtCompactUsd(arb.minOiUsd)}
+              {proMode ? `Min OI ${fmtCompactUsd(arb.minOiUsd)}` : "Zero spot pool needed"}
             </div>
           </div>
         </div>
