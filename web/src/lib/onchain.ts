@@ -13,6 +13,12 @@ import type { Eip1193Provider } from "@/components/WalletContext";
 
 export const VAULT_ADDRESS = (process.env.NEXT_PUBLIC_VAULT_ADDRESS ||
   "0x6fb196b9824c12009029e5a7437891188208bbb1") as string;
+export const META_VAULT_ADDRESS = (process.env.NEXT_PUBLIC_META_VAULT_ADDRESS ||
+  "0x978f7250159d5bd02338ade6103a64dfd0cc6fe0") as string;
+export const ARB_VAULT_ADDRESS = (process.env.NEXT_PUBLIC_ARB_VAULT_ADDRESS ||
+  "0x034699b9f2154f9938677c7c20afb570672c043a") as string;
+export const FACTORY_ADDRESS = (process.env.NEXT_PUBLIC_FACTORY_ADDRESS ||
+  "0xea1d4f3c2efaf4ee2c84904b20040d9a37acd645") as string;
 export const USDC_ADDRESS = (process.env.NEXT_PUBLIC_USDC_ADDRESS ||
   "0x011ed327f1b089f7b97f6bcbaacede627b05618c") as string;
 
@@ -100,11 +106,14 @@ async function waitForReceipt(txHash: Hex): Promise<void> {
   throw new Error("Timed out waiting for Elysium Testnet confirmation.");
 }
 
-export async function readOnChainVaultBalances(userAddress: string): Promise<{
+export async function readOnChainVaultBalances(
+  userAddress: string,
+  targetVault: string = VAULT_ADDRESS
+): Promise<{
   usdc: number;
   shares: number;
 }> {
-  if (!isOnChainVaultConfigured() || !isAddress(userAddress)) {
+  if (!isAddress(targetVault) || !isAddress(USDC_ADDRESS) || !isAddress(userAddress)) {
     return { usdc: 0, shares: 0 };
   }
   const [usdcRaw, sharesRaw] = await Promise.all([
@@ -115,7 +124,7 @@ export async function readOnChainVaultBalances(userAddress: string): Promise<{
       args: [userAddress as Address],
     }),
     testnetClient.readContract({
-      address: VAULT_ADDRESS as Address,
+      address: targetVault as Address,
       abi: TESTNET_VAULT_ABI,
       functionName: "balanceOf",
       args: [userAddress as Address],
@@ -152,7 +161,8 @@ export async function executeOnChainDeposit(
   provider: Eip1193Provider,
   userAddress: string,
   amountUsd: number,
-  onStep: (step: number) => void
+  onStep: (step: number) => void,
+  targetVault: string = VAULT_ADDRESS
 ): Promise<{ approveTxHash: string; depositTxHash: string; explorerUrl: string }> {
   const rawAmt = parseUnits(String(amountUsd), 6);
 
@@ -160,7 +170,7 @@ export async function executeOnChainDeposit(
   const approveData = encodeFunctionData({
     abi: TESTNET_ERC20_ABI,
     functionName: "approve",
-    args: [VAULT_ADDRESS as Address, rawAmt],
+    args: [targetVault as Address, rawAmt],
   });
   const approveTxHash = (await provider.request({
     method: "eth_sendTransaction",
@@ -176,7 +186,7 @@ export async function executeOnChainDeposit(
   });
   const depositTxHash = (await provider.request({
     method: "eth_sendTransaction",
-    params: [{ from: userAddress, to: VAULT_ADDRESS, data: depositData }],
+    params: [{ from: userAddress, to: targetVault, data: depositData }],
   })) as Hex;
   await waitForReceipt(depositTxHash);
   onStep(3);
@@ -192,7 +202,8 @@ export async function executeOnChainWithdraw(
   provider: Eip1193Provider,
   userAddress: string,
   sharesUsd: number,
-  onStep: (step: number) => void
+  onStep: (step: number) => void,
+  targetVault: string = VAULT_ADDRESS
 ): Promise<{ withdrawTxHash: string; explorerUrl: string }> {
   const rawShares = parseUnits(String(sharesUsd), 6);
   onStep(1);
@@ -203,7 +214,7 @@ export async function executeOnChainWithdraw(
   });
   const withdrawTxHash = (await provider.request({
     method: "eth_sendTransaction",
-    params: [{ from: userAddress, to: VAULT_ADDRESS, data }],
+    params: [{ from: userAddress, to: targetVault, data }],
   })) as Hex;
   await waitForReceipt(withdrawTxHash);
   onStep(3);

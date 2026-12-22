@@ -114,13 +114,15 @@ export function computeCrossVenueArbs(markets: Hip3Market[]): CrossVenueArb[] {
         // Short leg = higher funding APR (collects higher positive funding)
         const [longM, shortM] = a.fundingAprPct <= b.fundingAprPct ? [a, b] : [b, a];
         const grossSpreadAprPct = Number((shortM.fundingAprPct - longM.fundingAprPct).toFixed(2));
-        if (grossSpreadAprPct < 0.5) continue;
+        if (grossSpreadAprPct < 2.0) continue;
 
         const markSpreadBps = Number((((shortM.markPx - longM.markPx) / longM.markPx) * 10_000).toFixed(1));
         const minOiUsd = Math.min(longM.openInterestUsd, shortM.openInterestUsd);
         const combinedOiUsd = longM.openInterestUsd + shortM.openInterestUsd;
         const estFeeDragAprPct = 1.2;
-        const netSpreadAprPct = Number(Math.max(0, grossSpreadAprPct - estFeeDragAprPct).toFixed(2));
+        // 50% margin on long leg + 50% margin on short leg => 0.5x capital efficiency on total USDC
+        const netSpreadAprPct = Number(Math.max(0, grossSpreadAprPct * 0.5 - estFeeDragAprPct).toFixed(2));
+        if (netSpreadAprPct <= 0) continue;
         const safeLegCapUsd = Math.round(Math.min(minOiUsd * 0.05, 500_000));
 
         const candidate: CrossVenueArb = {
@@ -192,20 +194,27 @@ export function computeYxUsdStrategy(markets: Hip3Market[], cgTotalLiquidityUsd:
 
   const excludedNegativeCount = markets.filter((m) => m.fundingAprPct <= 0).length;
 
-  // Deduplicate by symbol keeping the deepest OI venue
-  const bySymbol = new Map<string, Hip3Market>();
-  for (const m of markets) {
-    if (!(m.fundingAprPct > 0.5) || !(m.openInterestUsd >= 15_000_000) || !(m.markPx > 0)) continue;
-    const key = m.symbol.toUpperCase();
-    const prev = bySymbol.get(key);
-    if (!prev || m.openInterestUsd > prev.openInterestUsd) {
-      bySymbol.set(key, m);
+  // Deduplicate by symbol keeping the deepest OI venue (prefer >= $25M institutional OI)
+  const buildEligible = (minOi: number) => {
+    const map = new Map<string, Hip3Market>();
+    for (const m of markets) {
+      if (!(m.fundingAprPct > 0.5) || !(m.openInterestUsd >= minOi) || !(m.markPx > 0)) continue;
+      const key = m.symbol.toUpperCase();
+      const prev = map.get(key);
+      if (!prev || m.openInterestUsd > prev.openInterestUsd) {
+        map.set(key, m);
+      }
     }
-  }
+    return map;
+  };
+  let bySymbol = buildEligible(25_000_000);
+  if (bySymbol.size < 4) bySymbol = buildEligible(10_000_000);
 
+  // Dampen 1-hour funding squeeze spikes so headline USD vault yield stays realistic
+  const SUSTAINABLE_CAP_APR = 55;
   const scored = Array.from(bySymbol.values()).map((m) => ({
     market: m,
-    score: Math.min(m.fundingAprPct, 35) * Math.log10(Math.max(m.openInterestUsd, 1e6)),
+    score: Math.min(m.fundingAprPct, SUSTAINABLE_CAP_APR) * Math.log10(Math.max(m.openInterestUsd, 1e6)),
   }));
   scored.sort((a, b) => b.score - a.score);
 
@@ -312,8 +321,12 @@ export function computeYxUsdStrategy(markets: Hip3Market[], cgTotalLiquidityUsd:
 
   sleeves.sort((a, b) => b.weightPct - a.weightPct || b.fundingAprPct - a.fundingAprPct);
 
+  // True delta-neutral yield on total USDC = 0.5x short perp funding (50% spot / 50% perp margin),
+  // with extreme 1h squeeze prints capped at SUSTAINABLE_CAP_APR to avoid misleading spikes.
   const grossAprPct = Number(
-    sleeves.reduce((acc, s) => acc + (s.weightPct / 100) * s.fundingAprPct, 0).toFixed(2)
+    sleeves
+      .reduce((acc, s) => acc + (s.weightPct / 100) * Math.min(s.fundingAprPct, SUSTAINABLE_CAP_APR) * 0.5, 0)
+      .toFixed(2)
   );
   const blendedAprPct = Number((grossAprPct * (1 - FEE_PCT / 100)).toFixed(2));
   const totalSafeCapacityUsd = sleeves.reduce((acc, s) => acc + s.safeCapUsd, 0);

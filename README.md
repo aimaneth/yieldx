@@ -115,7 +115,9 @@ npm run cf:deploy
 
 | Contract | Address | Role |
 | --- | --- | --- |
-| **`YieldXVault` (`yxUSDC`)** | [`0x6fb196b9824c12009029e5a7437891188208bbb1`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x6fb196b9824c12009029e5a7437891188208bbb1) | ERC-4626 delta-neutral basis vault |
+| **`YieldXMetaVault` (`yxUSD`)** | [`0x978f7250159d5bd02338ade6103a64dfd0cc6fe0`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x978f7250159d5bd02338ade6103a64dfd0cc6fe0) | Auto-rotating meta-vault dollar (ERC-4626) |
+| **`YieldXCrossVenueVault` (`yxARB`)** | [`0x034699b9f2154f9938677c7c20afb570672c043a`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x034699b9f2154f9938677c7c20afb570672c043a) | Cross-HIP-3 perp-to-perp arb vault |
+| **`YieldXVault` (`yxUSDC`)** | [`0x6fb196b9824c12009029e5a7437891188208bbb1`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x6fb196b9824c12009029e5a7437891188208bbb1) | ERC-4626 NVDA delta-neutral basis vault |
 | **`YieldXVaultFactory`** | [`0xea1d4f3c2efaf4ee2c84904b20040d9a37acd645`](https://elysium.kinetiq.xyz/testnet-explorer/address/0xea1d4f3c2efaf4ee2c84904b20040d9a37acd645) | Vault registry & factory |
 | **`MockERC20` (`USDC`)** | [`0x011ed327f1b089f7b97f6bcbaacede627b05618c`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x011ed327f1b089f7b97f6bcbaacede627b05618c) | Testnet USDC (6 decimals, faucet enabled) |
 | **`MockERC20` (`tNVDA`)** | [`0x0819103867dd0c037694c0ad8f19195e76b2463c`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x0819103867dd0c037694c0ad8f19195e76b2463c) | Tokenized NVDA spot asset (18 decimals) |

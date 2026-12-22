@@ -9,9 +9,12 @@ import {
   type L2Metrics,
 } from "@/lib/hyperliquid";
 import {
+  ARB_VAULT_ADDRESS,
   executeOnChainDeposit,
   executeOnChainWithdraw,
+  FACTORY_ADDRESS,
   isOnChainVaultConfigured,
+  META_VAULT_ADDRESS,
   mintTestnetUsdc,
   readOnChainVaultBalances,
   VAULT_ADDRESS,
@@ -166,6 +169,12 @@ export function VaultTab({
   const strategyKind = isMetaMode ? "meta" : activeArb ? "arb" : "basis";
 
   const onChainReady = isOnChainVaultConfigured();
+  const targetVaultAddress = isMetaMode
+    ? META_VAULT_ADDRESS
+    : activeArb
+      ? ARB_VAULT_ADDRESS
+      : VAULT_ADDRESS;
+  const hasDedicatedVault = isMetaMode || Boolean(activeArb) || selectedMarket.symbol === "NVDA";
   const [chainBal, setChainBal] = useState<{ usdc: number; shares: number } | null>(null);
   const [minting, setMinting] = useState(false);
 
@@ -223,10 +232,10 @@ export function VaultTab({
       setChainBal(null);
       return;
     }
-    readOnChainVaultBalances(walletAddress)
+    readOnChainVaultBalances(walletAddress, targetVaultAddress)
       .then(setChainBal)
       .catch(() => {});
-  }, [onChainReady, walletAddress]);
+  }, [onChainReady, walletAddress, targetVaultAddress]);
 
   useEffect(() => {
     if (isMetaMode || activeArb || selectedMarket.l2) {
@@ -256,8 +265,7 @@ export function VaultTab({
     : activeArb
       ? `yxARB-${activeArb.canonicalSymbol}`
       : `yx${selectedMarket.symbol}`;
-  const userShares =
-    !isMetaMode && !activeArb && onChainReady && chainBal ? chainBal.shares : (position?.shares ?? 0);
+  const userShares = onChainReady && chainBal ? chainBal.shares : (position?.shares ?? 0);
 
   const topPool = data.coingecko.pools[0];
   const cgLiquidity = topPool?.reserveUsd ?? 1_500_000;
@@ -286,16 +294,20 @@ export function VaultTab({
           : "50% Capital Split";
 
   const slip50k = activeL2?.slippage50kBps ?? 10;
+  const rawSingleFundingApr =
+    backtest && backtest.hoursCount > 0 ? backtest.realizedAprPct : selectedMarket.fundingAprPct;
+  // True delta-neutral APR on total USDC = 0.5x perp funding (50% spot / 50% perp margin)
   const displayApr = isMetaMode
     ? data.yxUsd.blendedAprPct
     : activeArb
       ? activeArb.netSpreadAprPct
-      : backtest && backtest.hoursCount > 0
-        ? backtest.realizedAprPct
-        : selectedMarket.fundingAprPct;
-  const estAnnualYield = isMetaMode
-    ? Math.round(depositUsd * (Math.max(0, displayApr) / 100))
-    : Math.round(effectiveLeg * (Math.max(0, displayApr) / 100));
+      : Number((rawSingleFundingApr * 0.5).toFixed(2));
+  const estAnnualYield = Math.round(depositUsd * (Math.max(0, displayApr) / 100));
+  const isHealthy = isMetaMode
+    ? data.yxUsd.blendedAprPct > 0
+    : activeArb
+      ? activeArb.netSpreadAprPct > 0
+      : selectedMarket.fundingAprPct > 0;
   const horizonYieldUsd = Math.round(estAnnualYield * HORIZON_MULT[horizon]);
   const dailyYieldUsd = estAnnualYield / 365;
   const monthlyYieldUsd = estAnnualYield / 12;
@@ -363,7 +375,7 @@ export function VaultTab({
     setMinting(true);
     try {
       await mintTestnetUsdc(provider, walletAddress, 50_000);
-      const refreshed = await readOnChainVaultBalances(walletAddress);
+      const refreshed = await readOnChainVaultBalances(walletAddress, targetVaultAddress);
       setChainBal(refreshed);
       onToast?.("Minted 50,000 Testnet USDC on Elysium 99801", "success");
     } catch (err) {
@@ -376,178 +388,68 @@ export function VaultTab({
 
   async function confirmTransaction() {
     const provider = getProvider();
-
-    if (!isMetaMode && !activeArb && onChainReady && provider && walletAddress && !isWatchOnly) {
-      setTxPhase("EXECUTING");
-      setTxStep(0);
-      setTxError(null);
-      try {
-        if (actionMode === "WITHDRAW") {
-          const out = await executeOnChainWithdraw(provider, walletAddress, Math.min(withdrawShares, userShares), setTxStep);
-          setTxExplorerUrl(out.explorerUrl);
-          const refreshed = await readOnChainVaultBalances(walletAddress);
-          setChainBal(refreshed);
-          setWithdrawShares(0);
-          setTxPhase("SUCCESS");
-          return;
-        }
-        const out = await executeOnChainDeposit(provider, walletAddress, depositUsd, setTxStep);
-        setTxExplorerUrl(out.explorerUrl);
-        const refreshed = await readOnChainVaultBalances(walletAddress);
-        setChainBal(refreshed);
-        onRecordDeposit(
-          {
-            coin: selectedMarket.coin,
-            symbol: selectedMarket.symbol,
-            logoUrl: selectedMarket.logoUrl,
-            shares: refreshed.shares,
-            depositedUsd: refreshed.shares,
-            spotUsd: Math.round(refreshed.shares / 2),
-            shortUsd: Math.round(refreshed.shares / 2),
-            unhedgedUsd: 0,
-            lastNonce: nonce,
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: `${Date.now()}`,
-            type: "DEPOSIT",
-            coin: selectedMarket.coin,
-            symbol: selectedMarket.symbol,
-            amountUsd: depositUsd,
-            status: "On-chain Elysium 99801 deposit confirmed",
-            timestamp: new Date().toISOString(),
-          }
-        );
-        setTxPhase("SUCCESS");
-      } catch (err) {
-        setTxError(err instanceof Error ? err.message : "Transaction rejected or reverted");
-        setTxPhase("ERROR");
-      }
+    if (!provider || !walletAddress || isWatchOnly) {
+      setTxOpen(false);
+      openWalletModal();
       return;
     }
 
-    if (actionMode === "WITHDRAW") {
-      const redeemAmt = Math.min(withdrawShares, userShares);
-      if (redeemAmt <= 0) return;
-      setTxPhase("EXECUTING");
-      setTxStep(0);
-      setTimeout(() => setTxStep(1), 300);
-      setTimeout(() => setTxStep(2), 600);
-      setTimeout(() => setTxStep(3), 900);
-      setTimeout(() => {
+    setTxPhase("EXECUTING");
+    setTxStep(0);
+    setTxError(null);
+    try {
+      if (actionMode === "WITHDRAW") {
+        const redeemAmt = Math.min(withdrawShares, userShares);
+        if (redeemAmt <= 0) {
+          setTxPhase("REVIEW");
+          return;
+        }
+        const out = await executeOnChainWithdraw(
+          provider,
+          walletAddress,
+          redeemAmt,
+          setTxStep,
+          targetVaultAddress
+        );
+        setTxExplorerUrl(out.explorerUrl);
+        const refreshed = await readOnChainVaultBalances(walletAddress, targetVaultAddress);
+        setChainBal(refreshed);
         onRecordWithdraw(activeCoinKey, redeemAmt, {
           id: `${Date.now()}`,
           type: "WITHDRAW",
           coin: activeCoinKey,
           symbol: activeSymbol,
           amountUsd: redeemAmt,
-          status: `Preview redeemed ${redeemAmt.toLocaleString()} ${shareSymbol}`,
+          status: "On-chain Elysium 99801 redeem confirmed",
           timestamp: new Date().toISOString(),
         });
         setWithdrawShares(0);
         setTxPhase("SUCCESS");
-        onToast?.(`Redeemed ${redeemAmt.toLocaleString()} ${shareSymbol}`, "success");
-      }, 1200);
-      return;
-    }
+        onToast?.(`Redeemed ${redeemAmt.toLocaleString()} ${shareSymbol} on-chain`, "success");
+        return;
+      }
 
-    if (isMetaMode || activeArb) {
-      setTxPhase("EXECUTING");
-      setTxStep(0);
+      const out = await executeOnChainDeposit(
+        provider,
+        walletAddress,
+        depositUsd,
+        setTxStep,
+        targetVaultAddress
+      );
+      setTxExplorerUrl(out.explorerUrl);
+      const refreshed = await readOnChainVaultBalances(walletAddress, targetVaultAddress);
+      setChainBal(refreshed);
       const nextNonce = nonce + 1;
       setNonce(nextNonce);
-      setTimeout(() => setTxStep(1), 320);
-      setTimeout(() => setTxStep(2), 640);
-      setTimeout(() => setTxStep(3), 960);
-      setTimeout(() => {
-        const newShares = userShares + depositUsd;
-        const legVal = Math.round(depositUsd / 2);
-        onRecordDeposit(
-          {
-            coin: activeCoinKey,
-            symbol: activeSymbol,
-            logoUrl: activeLogoUrl,
-            shares: newShares,
-            depositedUsd: newShares,
-            spotUsd: (position?.spotUsd ?? 0) + legVal,
-            shortUsd: (position?.shortUsd ?? 0) + legVal,
-            unhedgedUsd: 0,
-            lastNonce: nextNonce,
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: `${Date.now()}`,
-            type: "DEPOSIT",
-            coin: activeCoinKey,
-            symbol: activeSymbol,
-            amountUsd: depositUsd,
-            nonce: nextNonce,
-            status: isMetaMode
-              ? `Auto-allocated ${data.yxUsd.activeSleevesCount} sleeves · ${depositUsd.toLocaleString()} yxUSD`
-              : `Paired ${activeArb!.longLeg.dex}↔${activeArb!.shortLeg.dex} · ${depositUsd.toLocaleString()} ${shareSymbol}`,
-            timestamp: new Date().toISOString(),
-          }
-        );
-        setWithdrawShares(Math.round(newShares * 0.5));
-        setTxPhase("SUCCESS");
-        onToast?.(
-          isMetaMode
-            ? `Deposited ${fmtUsd(depositUsd)} into yxUSD Auto Vault`
-            : `Opened ${activeSymbol} Cross-Venue Arb (${fmtUsd(depositUsd)})`,
-          "success"
-        );
-      }, 1280);
-      return;
-    }
-
-    setTxPhase("EXECUTING");
-    setTxStep(0);
-    const res = await fetch("/api/simulate", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        ticker: selectedMarket.coin,
-        depositUsd,
-        basisBps: Math.max(selectedMarket.basisBps, data.regime.minBasisHurdleBps + 12),
-        fundingAprPct: Math.max(selectedMarket.fundingAprPct, 8.5),
-        hcDepth25BpsUsd: hcDepth,
-        cgPoolLiquidityUsd: cgLiquidity,
-        realizedVol1hBps: data.coingecko.realizedVol1hBps,
-        flowImbalanceBps: activeL2?.flowImbalanceBps ?? 200,
-        expectedSlippageBps: slip50k,
-        staleAgeSec: 1,
-        divergenceBps: 14,
-        marginRatioBps: 3200,
-        weekendRegime: data.regime.regime === "WEEKEND_24_7",
-        callbackOutcome: "FULL",
-      }),
-    });
-    const json = await res.json();
-    const simRes = json.result as SimulationResult;
-    setResult(simRes);
-
-    if (!simRes.canExecute) {
-      setTxError(simRes.revertReason || simRes.revertError || "Guard rejected deposit.");
-      setTxPhase("ERROR");
-      return;
-    }
-
-    const nextNonce = nonce + 1;
-    setNonce(nextNonce);
-    setTimeout(() => setTxStep(1), 350);
-    setTimeout(() => setTxStep(2), 700);
-    setTimeout(() => setTxStep(3), 1050);
-    setTimeout(() => {
-      const newShares = userShares + depositUsd;
       onRecordDeposit(
         {
-          coin: selectedMarket.coin,
-          symbol: selectedMarket.symbol,
-          logoUrl: selectedMarket.logoUrl,
-          shares: newShares,
-          depositedUsd: newShares,
-          spotUsd: (position?.spotUsd ?? 0) + simRes.effectiveLegUsd,
-          shortUsd: (position?.shortUsd ?? 0) + simRes.filledNotionalUsd,
+          coin: activeCoinKey,
+          symbol: activeSymbol,
+          logoUrl: activeLogoUrl,
+          shares: refreshed.shares,
+          depositedUsd: refreshed.shares,
+          spotUsd: Math.round(refreshed.shares / 2),
+          shortUsd: Math.round(refreshed.shares / 2),
           unhedgedUsd: 0,
           lastNonce: nextNonce,
           updatedAt: new Date().toISOString(),
@@ -555,18 +457,19 @@ export function VaultTab({
         {
           id: `${Date.now()}`,
           type: "DEPOSIT",
-          coin: selectedMarket.coin,
-          symbol: selectedMarket.symbol,
+          coin: activeCoinKey,
+          symbol: activeSymbol,
           amountUsd: depositUsd,
-          nonce: nextNonce,
-          status: `Hedged preview · ${depositUsd.toLocaleString()} ${shareSymbol}`,
+          status: "On-chain Elysium 99801 deposit confirmed",
           timestamp: new Date().toISOString(),
         }
       );
-      setWithdrawShares(Math.round(newShares * 0.5));
       setTxPhase("SUCCESS");
-      onToast?.(`Deposited ${fmtUsd(depositUsd)} into ${selectedMarket.symbol} Vault`, "success");
-    }, 1400);
+      onToast?.(`Deposited ${fmtUsd(depositUsd)} into ${shareSymbol} on-chain`, "success");
+    } catch (err) {
+      setTxError(err instanceof Error ? err.message : "Transaction rejected or reverted");
+      setTxPhase("ERROR");
+    }
   }
 
   const ActionCardContent = (
@@ -712,21 +615,29 @@ export function VaultTab({
           </div>
 
           {/* Primary CTA */}
-          <button
-            type="button"
-            onClick={() => openReview("DEPOSIT")}
-            disabled={depositUsd <= 0}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cta text-sm font-medium text-ctaFg transition hover:bg-ctaHover disabled:opacity-40"
-          >
-            {!isMetaMode && !activeArb && onChainReady && walletAddress && !isWatchOnly
-              ? "Deposit USDC"
-              : isMetaMode
+          {!walletAddress || isWatchOnly ? (
+            <button
+              type="button"
+              onClick={openWalletModal}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cta text-sm font-medium text-ctaFg transition hover:bg-ctaHover"
+            >
+              {isWatchOnly ? "Connect Signer Wallet" : "Connect Wallet"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openReview("DEPOSIT")}
+              disabled={depositUsd <= 0}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cta text-sm font-medium text-ctaFg transition hover:bg-ctaHover disabled:opacity-40"
+            >
+              {isMetaMode
                 ? "Deposit into yxUSD"
                 : activeArb
                   ? `Open ${activeArb.canonicalSymbol} Arb`
                   : "Deposit USDC"}
-            <ArrowRight className="h-4 w-4" />
-          </button>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
 
           {smartRoute && (
             <button
@@ -805,14 +716,24 @@ export function VaultTab({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => openReview("WITHDRAW")}
-            disabled={userShares === 0 || withdrawShares <= 0}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cta text-sm font-medium text-ctaFg transition hover:bg-ctaHover disabled:opacity-40"
-          >
-            Withdraw USDC
-          </button>
+          {!walletAddress || isWatchOnly ? (
+            <button
+              type="button"
+              onClick={openWalletModal}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cta text-sm font-medium text-ctaFg transition hover:bg-ctaHover"
+            >
+              {isWatchOnly ? "Connect Signer Wallet" : "Connect Wallet"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openReview("WITHDRAW")}
+              disabled={userShares === 0 || withdrawShares <= 0}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cta text-sm font-medium text-ctaFg transition hover:bg-ctaHover disabled:opacity-40"
+            >
+              Withdraw USDC
+            </button>
+          )}
         </>
       )}
 
@@ -991,16 +912,25 @@ export function VaultTab({
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-fgSecondary">
                 <a
-                  href={`${ELYSIUM_TESTNET.explorerUrl}/address/${VAULT_ADDRESS}`}
+                  href={`${ELYSIUM_TESTNET.explorerUrl}/address/${hasDedicatedVault ? VAULT_ADDRESS : FACTORY_ADDRESS}`}
                   target="_blank"
                   rel="noreferrer"
+                  title={
+                    hasDedicatedVault
+                      ? "Deployed YieldXVault on Elysium Testnet (99801)"
+                      : "Deployable via YieldXVaultFactory on Elysium Testnet (99801)"
+                  }
                   className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 font-mono text-[11px] text-fgSecondary transition hover:bg-elevated hover:text-fg"
                 >
-                  {VAULT_ADDRESS.slice(0, 6)}…{VAULT_ADDRESS.slice(-4)}
+                  {hasDedicatedVault
+                    ? `${VAULT_ADDRESS.slice(0, 6)}…${VAULT_ADDRESS.slice(-4)}`
+                    : `Factory · ${FACTORY_ADDRESS.slice(0, 6)}…${FACTORY_ADDRESS.slice(-4)}`}
                   <ExternalLink className="h-3 w-3 text-fgMuted" />
                 </a>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${isHealthy ? "bg-success" : "bg-danger"}`}
+                  />
                   Elysium 99801
                 </span>
                 <span>
@@ -1010,9 +940,13 @@ export function VaultTab({
                 </span>
                 <InfoTooltip
                   align="left"
-                  label={proMode ? "8 / 8 Guards" : "Auto-Protected"}
-                  title="All 8 Safety Guards Passing"
-                  body="EL1Read freshness, book depth, slippage, flow imbalance, margin ratio, CoinGecko pool cap, basis hurdle, and divergence circuit breaker."
+                  label={isHealthy ? "Guards Passing" : "Paused · Negative Funding"}
+                  title={isHealthy ? "Safety Guards Active" : "Entry Guard Triggered"}
+                  body={
+                    isHealthy
+                      ? "Funding is positive and EL1Read freshness, ±25bps depth, slippage, margin ratio, and CoinGecko divergence guards are active."
+                      : "Live perp funding is currently zero or negative. YieldXVault blocks new hedged deployment until positive funding returns."
+                  }
                 />
               </div>
 
@@ -1041,7 +975,8 @@ export function VaultTab({
                   <span className="ml-0.5 text-lg text-fgMuted">%</span>
                 </div>
                 <div className="mt-1 text-[11px] text-fgMuted">
-                  Live {selectedMarket.fundingAprPct.toFixed(2)}%
+                  Perp funding {selectedMarket.fundingAprPct >= 0 ? "+" : ""}
+                  {selectedMarket.fundingAprPct.toFixed(2)}%
                 </div>
               </div>
 
@@ -1445,7 +1380,7 @@ export function VaultTab({
         errorMsg={txError}
         newBalanceShares={userShares}
         explorerUrl={txExplorerUrl}
-        isOnChain={!isMetaMode && !activeArb && onChainReady && Boolean(walletAddress) && !isWatchOnly}
+        isOnChain={onChainReady && Boolean(walletAddress) && !isWatchOnly}
         onConfirm={confirmTransaction}
       />
     </div>

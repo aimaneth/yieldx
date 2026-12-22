@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Star } from "lucide-react";
+import { ExternalLink, Star } from "lucide-react";
+import { ELYSIUM_TESTNET } from "@/lib/elysium";
+import { ARB_VAULT_ADDRESS } from "@/lib/onchain";
 import type { L2Metrics } from "@/lib/hyperliquid";
 import type { CrossVenueArb } from "@/lib/strategies";
 import { InfoTooltip } from "./InfoTooltip";
@@ -137,6 +139,15 @@ export function CrossVenueArbView({
           </div>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-fgSecondary">
+            <a
+              href={`${ELYSIUM_TESTNET.explorerUrl}/address/${ARB_VAULT_ADDRESS}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 font-mono text-[11px] text-fgSecondary transition hover:bg-elevated hover:text-fg"
+            >
+              {ARB_VAULT_ADDRESS.slice(0, 6)}…{ARB_VAULT_ADDRESS.slice(-4)}
+              <ExternalLink className="h-3 w-3 text-fgMuted" />
+            </a>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-success" />
               Elysium 99801

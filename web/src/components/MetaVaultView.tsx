@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, ExternalLink, RefreshCw, RotateCcw, Star, Zap } from "lucide-react";
 import { ELYSIUM_TESTNET } from "@/lib/elysium";
-import { VAULT_ADDRESS } from "@/lib/onchain";
+import { META_VAULT_ADDRESS } from "@/lib/onchain";
 import { CATEGORY_SHORT_LABEL } from "@/lib/hyperliquid";
 import type { YxUsdStrategy } from "@/lib/strategies";
 import { ExposureTooltip } from "./ExposureTooltip";
@@ -106,8 +106,11 @@ function computeSimulatedWeights(
     weights[s.coin] = ints[i];
   });
 
+  const SUSTAINABLE_CAP_APR = 55;
   const grossAprPct = Number(
-    active.reduce((acc, s, i) => acc + (ints[i] / 100) * s.fundingAprPct, 0).toFixed(2)
+    active
+      .reduce((acc, s, i) => acc + (ints[i] / 100) * Math.min(s.fundingAprPct, SUSTAINABLE_CAP_APR) * 0.5, 0)
+      .toFixed(2)
   );
   const blendedAprPct = Number((grossAprPct * (1 - strategy.performanceFeePct / 100)).toFixed(2));
   return { weights, blendedAprPct, grossAprPct };
@@ -168,12 +171,12 @@ export function MetaVaultView({
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-fgSecondary">
             <a
-              href={`${ELYSIUM_TESTNET.explorerUrl}/address/${VAULT_ADDRESS}`}
+              href={`${ELYSIUM_TESTNET.explorerUrl}/address/${META_VAULT_ADDRESS}`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 font-mono text-[11px] text-fgSecondary transition hover:bg-elevated hover:text-fg"
             >
-              {VAULT_ADDRESS.slice(0, 6)}…{VAULT_ADDRESS.slice(-4)}
+              {META_VAULT_ADDRESS.slice(0, 6)}…{META_VAULT_ADDRESS.slice(-4)}
               <ExternalLink className="h-3 w-3 text-fgMuted" />
             </a>
             <span className="inline-flex items-center gap-1.5">

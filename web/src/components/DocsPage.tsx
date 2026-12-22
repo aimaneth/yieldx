@@ -52,9 +52,19 @@ function CopyAddressButton({ address }: { address: string }) {
 
 const TESTNET_CONTRACTS = [
   [
+    "YieldXMetaVault (yxUSD)",
+    "0x978f7250159d5bd02338ade6103a64dfd0cc6fe0",
+    "Auto-rotating meta-vault dollar (ERC-4626)",
+  ],
+  [
+    "YieldXCrossVenueVault (yxARB)",
+    "0x034699b9f2154f9938677c7c20afb570672c043a",
+    "Cross-HIP-3 perp-to-perp arb vault",
+  ],
+  [
     "YieldXVault (yxUSDC)",
     "0x6fb196b9824c12009029e5a7437891188208bbb1",
-    "ERC-4626 delta-neutral basis vault",
+    "ERC-4626 NVDA delta-neutral basis vault",
   ],
   [
     "YieldXVaultFactory",

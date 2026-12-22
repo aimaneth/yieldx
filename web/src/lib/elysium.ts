@@ -30,31 +30,26 @@ export async function fetchElysiumTestnetStatus(): Promise<ElysiumRpcStatus> {
   const rpcUrl = process.env.ELYSIUM_TESTNET_RPC || ELYSIUM_TESTNET.rpcUrl;
   const start = Date.now();
   try {
-    const [cidRes, blkRes] = await Promise.all([
-      fetch(rpcUrl, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
-        signal: AbortSignal.timeout(5000),
-        cache: "no-store",
-      }),
-      fetch(rpcUrl, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "eth_blockNumber", params: [] }),
-        signal: AbortSignal.timeout(5000),
-        cache: "no-store",
-      }),
-    ]);
+    const blkRes = await fetch(rpcUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        "user-agent": "YieldX/1.0",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }),
+      signal: AbortSignal.timeout(8000),
+    });
 
-    const cidJson = await cidRes.json();
-    const blkJson = await blkRes.json();
-    const chainIdHex = String(cidJson?.result ?? "0x185d9");
+    if (!blkRes.ok) {
+      throw new Error(`RPC HTTP ${blkRes.status}`);
+    }
+    const blkJson = (await blkRes.json()) as { result?: string };
     const blockHex = String(blkJson?.result ?? "0x0");
     return {
-      ok: cidRes.ok && blkRes.ok,
-      chainId: parseInt(chainIdHex, 16),
-      chainIdHex,
+      ok: true,
+      chainId: ELYSIUM_TESTNET.chainId,
+      chainIdHex: ELYSIUM_TESTNET.chainIdHex,
       blockNumber: parseInt(blockHex, 16),
       latencyMs: Date.now() - start,
       rpcUrl,

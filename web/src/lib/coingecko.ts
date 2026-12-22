@@ -156,7 +156,11 @@ export async function fetchCoinGeckoElysiumData(): Promise<CoinGeckoData> {
       trades: [],
       buySellRatio: 1,
       referencePrices: { hypeUsd: 0, whypeUsd: 0, usdcUsd: 1 },
-      tokenLogos: { hype: null, whype: null, usdc: null },
+      tokenLogos: {
+        hype: "https://assets.coingecko.com/coins/images/50882/small/hyperliquid.jpg",
+        whype: "https://assets.coingecko.com/coins/images/50882/small/hyperliquid.jpg",
+        usdc: "https://assets.coingecko.com/coins/images/6319/small/usdc.png",
+      },
       endpoints: [],
       apiTier: "pro",
       hasKey: false,

@@ -444,7 +444,7 @@ export function ScannerTab({
                         }`}
                       >
                         {m.fundingAprPct > 0 ? "+" : ""}
-                        {m.fundingAprPct.toFixed(2)}%
+                        {(m.fundingAprPct * 0.5).toFixed(2)}%
                       </td>
                     </tr>
                   ))}
@@ -587,7 +587,7 @@ export function ScannerTab({
                         }`}
                       >
                         {m.fundingAprPct > 0 ? "+" : ""}
-                        {m.fundingAprPct.toFixed(2)}%
+                        {(m.fundingAprPct * 0.5).toFixed(2)}%
                       </td>
                     </tr>
                   ))}
