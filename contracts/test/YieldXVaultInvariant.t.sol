@@ -184,7 +184,10 @@ contract YieldXVaultInvariantTest is TestBase {
     }
 
     function invariant_UsdcAccountingSolvent() public view {
-        assertTrue(usdc.balanceOf(address(vault)) >= vault.totalClaimableRedeemUsdc(), "vault USDC covers claimables");
+        assertTrue(
+            usdc.balanceOf(address(vault)) >= vault.totalClaimableRedeemUsdc() + vault.reservedPerpMarginUsd(),
+            "vault USDC covers claimables + locked perp margin"
+        );
     }
 
     function invariant_NoCorruptedDelta() public view {

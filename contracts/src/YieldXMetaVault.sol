@@ -66,6 +66,7 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
     error InvalidAsset();
     error InvalidWeightCap();
     error InsufficientIdleLiquidity();
+    error SafeERC20Failed();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -126,6 +127,7 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
 
     function addVault(address vault, uint256 _maxWeightBps) external onlyOwner {
         if (vault == address(0)) revert ZeroAddress();
+        if (vault == address(this)) revert InvalidAsset();
         if (isRegisteredVault[vault]) revert VaultAlreadyRegistered();
         if (vaults.length >= MAX_VAULTS) revert VaultLimitReached();
         if (YieldXVault(payable(vault)).asset() != address(usdc)) revert InvalidAsset();
@@ -219,7 +221,7 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
         if (receiver == address(0)) revert ZeroAddress();
         shares = previewDeposit(assets);
         if (shares == 0) revert ZeroAmount();
-        usdc.transferFrom(msg.sender, address(this), assets);
+        _safeTransferFrom(address(usdc), msg.sender, address(this), assets);
         _mint(receiver, shares);
         emit Deposit(msg.sender, receiver, assets, shares);
     }
@@ -237,7 +239,7 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
         _ensureIdleLiquidity(assets);
 
         _burn(shareOwner, shares);
-        usdc.transfer(receiver, assets);
+        _safeTransfer(address(usdc), receiver, assets);
         emit Withdraw(msg.sender, receiver, shareOwner, assets, shares);
     }
 
@@ -254,7 +256,7 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
         _ensureIdleLiquidity(assets);
 
         _burn(shareOwner, shares);
-        usdc.transfer(receiver, assets);
+        _safeTransfer(address(usdc), receiver, assets);
         emit Withdraw(msg.sender, receiver, shareOwner, assets, shares);
     }
 
@@ -294,7 +296,7 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
 
         claimableRedeemUsdc[msg.sender] = 0;
         totalClaimableRedeemUsdc -= assets;
-        usdc.transfer(receiver, assets);
+        _safeTransfer(address(usdc), receiver, assets);
         emit RedeemClaimed(msg.sender, receiver, assets);
     }
 
@@ -324,10 +326,7 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
         for (uint256 i = 0; i < len; i++) {
             address vAddr = vaults[i];
             YieldXVault v = YieldXVault(payable(vAddr));
-            if (v.paused()) continue;
-
-            YieldXVault.HedgeState st = v.hedgeState();
-            if (st != YieldXVault.HedgeState.IDLE && st != YieldXVault.HedgeState.HEDGED) continue;
+            if (!v.isHealthyForAllocation()) continue;
 
             YieldXVault.RebalancePlan memory plan = v.previewRebalance();
             if (plan.basisBps == 0 || plan.basisBps < plan.requiredMinBasisBps) continue;
@@ -388,21 +387,15 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
     {
         uint256 len = vaults.length;
 
-        // 1. Exit idle liquidity from paused or non-positive-basis underlying vaults
+        // 1. Exit idle liquidity from paused or unhealthy underlying vaults (stale, divergent, negative basis, etc.)
         for (uint256 i = 0; i < len; i++) {
             YieldXVault v = YieldXVault(payable(vaults[i]));
             uint256 shares = v.balanceOf(address(this));
             if (shares == 0) continue;
 
-            YieldXVault.RebalancePlan memory plan = v.previewRebalance();
-            if (v.paused() || plan.basisBps == 0) {
+            if (v.paused() || !v.isHealthyForAllocation()) {
                 uint256 vValue = v.convertToAssets(shares);
-                uint256 vIdle = v.idleUsdc();
-                uint256 pullAmt = vValue < vIdle ? vValue : vIdle;
-                if (pullAmt > 0) {
-                    v.withdraw(pullAmt, address(this), address(this));
-                    pulledUsd += pullAmt;
-                }
+                pulledUsd += _pullFromVault(v, vValue);
             }
         }
 
@@ -411,7 +404,7 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
         for (uint256 i = 0; i < targetVaults.length; i++) {
             uint256 amt = allocUsdc[i];
             if (amt == 0 || targetVaults[i] == address(0)) continue;
-            usdc.approve(targetVaults[i], amt);
+            _safeApprove(address(usdc), targetVaults[i], amt);
             YieldXVault(payable(targetVaults[i])).deposit(amt, address(this));
             deployedUsd += amt;
         }
@@ -421,6 +414,29 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
 
     // ───────────────────────── Internal Helpers ─────────────────────────
 
+    /// @notice Withdraws up to desiredUsd from an underlying YieldXVault, using redeem() on full exits to avoid 1-wei rounding reverts.
+    function _pullFromVault(YieldXVault v, uint256 desiredUsd) internal returns (uint256 pulled) {
+        if (desiredUsd == 0) return 0;
+        uint256 shares = v.balanceOf(address(this));
+        if (shares == 0) return 0;
+
+        uint256 vValue = v.convertToAssets(shares);
+        uint256 vIdle = v.idleUsdc();
+        uint256 avail = vValue < vIdle ? vValue : vIdle;
+        if (avail == 0) return 0;
+
+        if (desiredUsd >= vValue && vValue <= vIdle) {
+            return v.redeem(shares, address(this), address(this));
+        }
+
+        uint256 target = desiredUsd < avail ? desiredUsd : avail;
+        if (v.previewWithdraw(target) > shares) {
+            return v.redeem(shares, address(this), address(this));
+        }
+        v.withdraw(target, address(this), address(this));
+        return target;
+    }
+
     function _ensureIdleLiquidity(uint256 needed) internal {
         uint256 idle = idleUsdc();
         if (idle >= needed) return;
@@ -428,21 +444,26 @@ contract YieldXMetaVault is MinimalERC20, ReentrancyGuard {
         uint256 shortfall = needed - idle;
         uint256 len = vaults.length;
         for (uint256 i = 0; i < len && shortfall > 0; i++) {
-            YieldXVault v = YieldXVault(payable(vaults[i]));
-            uint256 shares = v.balanceOf(address(this));
-            if (shares == 0) continue;
-
-            uint256 vValue = v.convertToAssets(shares);
-            uint256 vIdle = v.idleUsdc();
-            uint256 avail = vValue < vIdle ? vValue : vIdle;
-            if (avail == 0) continue;
-
-            uint256 pullAmt = shortfall < avail ? shortfall : avail;
-            v.withdraw(pullAmt, address(this), address(this));
-            shortfall -= pullAmt;
+            uint256 pulled = _pullFromVault(YieldXVault(payable(vaults[i])), shortfall);
+            shortfall = pulled >= shortfall ? 0 : shortfall - pulled;
         }
 
         if (shortfall > 0) revert InsufficientIdleLiquidity();
+    }
+
+    function _safeTransfer(address token, address to, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0xa9059cbb, to, amount));
+        if (!ok || (data.length != 0 && !abi.decode(data, (bool)))) revert SafeERC20Failed();
+    }
+
+    function _safeTransferFrom(address token, address from, address to, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0x23b872dd, from, to, amount));
+        if (!ok || (data.length != 0 && !abi.decode(data, (bool)))) revert SafeERC20Failed();
+    }
+
+    function _safeApprove(address token, address spender, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0x095ea7b3, spender, amount));
+        if (!ok || (data.length != 0 && !abi.decode(data, (bool)))) revert SafeERC20Failed();
     }
 
     function _spendAllowanceIfNeeded(address shareOwner, uint256 shares) internal {

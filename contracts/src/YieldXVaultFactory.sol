@@ -7,6 +7,7 @@ import {YieldXVault} from "./YieldXVault.sol";
 /// @notice Deploys and indexes per-market YieldX basis vaults (e.g., yxHYPE, yxNVDA, yxTSLA).
 contract YieldXVaultFactory {
     address public owner;
+    address public pendingOwner;
     address[] public allVaults;
     mapping(uint32 => address) public vaultByAsset;
 
@@ -17,8 +18,11 @@ contract YieldXVaultFactory {
         address spotRouter,
         string shareSymbol
     );
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     error NotOwner();
+    error NotPendingOwner();
     error ZeroAddress();
     error VaultAlreadyExists(uint32 perpAssetId);
 
@@ -29,6 +33,20 @@ contract YieldXVaultFactory {
 
     constructor() {
         owner = msg.sender;
+    }
+
+    function transferOwnership(address newOwner) external onlyOwner {
+        if (newOwner == address(0)) revert ZeroAddress();
+        pendingOwner = newOwner;
+        emit OwnershipTransferStarted(owner, newOwner);
+    }
+
+    function acceptOwnership() external {
+        if (msg.sender != pendingOwner) revert NotPendingOwner();
+        address prev = owner;
+        owner = pendingOwner;
+        pendingOwner = address(0);
+        emit OwnershipTransferred(prev, owner);
     }
 
     function vaultCount() external view returns (uint256) {

@@ -337,9 +337,9 @@ export function DocsPage() {
                 <code className="font-mono text-fg">claimRedeem</code>),{" "}
                 <code className="font-mono text-fg">retryUnhedgedDelta()</code>,{" "}
                 <code className="font-mono text-fg">unwindPosition()</code>, 2-step ownership,
-                pause guards, and a 10% performance fee routed to treasury. Verified by 33 unit,
-                stateless fuzz, exploit-regression, meta-vault, cross-venue arb, and stateful
-                Foundry invariant tests.
+                pause guards, and a 10% performance fee routed to treasury. Verified by 59 unit,
+                stateless fuzz (512 runs), exploit-regression, meta-vault, cross-venue arb, and
+                multi-actor stateful Foundry invariant tests.
               </p>
 
               <div className="grid gap-3 sm:grid-cols-3">

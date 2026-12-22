@@ -171,12 +171,14 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
     error NotOwner();
     error NotPendingOwner();
     error VaultPaused();
+    error AccountNotBound();
     error InvalidRiskConfig();
     error InvalidFee();
     error InvalidState();
     error UnwindNotPermitted();
     error MarginHealthy(uint256 marginRatioBps, uint256 minMarginRatioBps);
     error InsufficientIdleLiquidity();
+    error SafeERC20Failed();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -294,6 +296,8 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
     }
 
     function setAdapters(address _el1Read, address _coreWriter) external onlyOwner {
+        if (hedgeState == HedgeState.PENDING_HEDGE) revert PendingHedgeActive(activeNonce);
+        if (hedgeState == HedgeState.DELEVERAGING) revert DeleveragingActive(activeNonce);
         if (_el1Read == address(0) || _coreWriter == address(0)) revert ZeroAddress();
         el1Read = IEL1Read(_el1Read);
         coreWriter = IElysiumCoreWriter(_coreWriter);
@@ -339,11 +343,11 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
     /// @notice Record realized HyperCore hourly funding settled into the vault, routing performanceFeeBps to feeRecipient.
     function creditFundingYield(uint256 amountUsd) external nonReentrant onlyKeeperOrOwner {
         if (amountUsd == 0) revert ZeroAmount();
-        usdc.transferFrom(msg.sender, address(this), amountUsd);
+        _safeTransferFrom(address(usdc), msg.sender, address(this), amountUsd);
 
         uint256 feeUsd = (amountUsd * performanceFeeBps) / BPS;
         if (feeUsd > 0 && feeRecipient != address(0)) {
-            usdc.transfer(feeRecipient, feeUsd);
+            _safeTransfer(address(usdc), feeRecipient, feeUsd);
             emit PerformanceFeeCollected(feeRecipient, feeUsd);
         }
 
@@ -358,14 +362,21 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
         return address(usdc);
     }
 
-    function idleUsdc() public view returns (uint256) {
-        uint256 bal = usdc.balanceOf(address(this));
-        return bal > totalClaimableRedeemUsdc ? bal - totalClaimableRedeemUsdc : 0;
+    /// @notice USDC locked inside the vault backing open or pending HyperCore short perp margin.
+    function reservedPerpMarginUsd() public view returns (uint256) {
+        return shortPerpNotionalUsd + unhedgedDeltaUsd;
     }
 
-    /// @notice Mark-to-market live NAV excluding claimable redemption liabilities.
+    function idleUsdc() public view returns (uint256) {
+        uint256 bal = usdc.balanceOf(address(this));
+        uint256 reserved = totalClaimableRedeemUsdc + reservedPerpMarginUsd();
+        return bal > reserved ? bal - reserved : 0;
+    }
+
+    /// @notice Mark-to-market live NAV excluding claimable redemption liabilities while preserving perp margin USDC.
     function totalAssets() public view returns (uint256) {
-        uint256 nav = idleUsdc();
+        uint256 bal = usdc.balanceOf(address(this));
+        uint256 nav = bal > totalClaimableRedeemUsdc ? bal - totalClaimableRedeemUsdc : 0;
 
         uint256 stockBal = spotStock.balanceOf(address(this));
         if (stockBal > 0) {
@@ -375,8 +386,6 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
             } else {
                 nav += spotNotionalUsd;
             }
-        } else {
-            nav += spotNotionalUsd;
         }
 
         if (shortPerpNotionalUsd > 0 && hyperCoreAccount != address(0)) {
@@ -422,7 +431,7 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
         if (receiver == address(0)) revert ZeroAddress();
         shares = previewDeposit(assets);
         if (shares == 0) revert ZeroAmount();
-        usdc.transferFrom(msg.sender, address(this), assets);
+        _safeTransferFrom(address(usdc), msg.sender, address(this), assets);
         _mint(receiver, shares);
         emit Deposit(msg.sender, receiver, assets, shares);
     }
@@ -447,7 +456,7 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
             }
         }
         _burn(shareOwner, shares);
-        usdc.transfer(receiver, assets);
+        _safeTransfer(address(usdc), receiver, assets);
         emit Withdraw(msg.sender, receiver, shareOwner, assets, shares);
     }
 
@@ -471,7 +480,7 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
             }
         }
         _burn(shareOwner, shares);
-        usdc.transfer(receiver, assets);
+        _safeTransfer(address(usdc), receiver, assets);
         emit Withdraw(msg.sender, receiver, shareOwner, assets, shares);
     }
 
@@ -511,11 +520,43 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
 
         claimableRedeemUsdc[msg.sender] = 0;
         totalClaimableRedeemUsdc -= assets;
-        usdc.transfer(receiver, assets);
+        _safeTransfer(address(usdc), receiver, assets);
         emit RedeemClaimed(msg.sender, receiver, assets);
     }
 
     // ───────────────────────── Precompile + CoinGecko Decision Engine ─────────────────────────
+
+    /// @notice Returns true when all live freshness, divergence, basis, slippage, escrow, and liquidity caps pass.
+    function isHealthyForAllocation() external view returns (bool) {
+        if (paused) return false;
+        if (hedgeState != HedgeState.IDLE && hedgeState != HedgeState.HEDGED) return false;
+        if (hyperCoreAccount == address(0)) return false;
+
+        IEL1Read.MarketSnapshot memory snap = el1Read.getMarketSnapshot(perpAssetId);
+        bool freshEl1 = snap.hcBlockHeight > 0 && block.timestamp >= snap.hcTimestamp
+            && (block.timestamp - snap.hcTimestamp) <= riskConfig.maxFreshnessAgeSec;
+        bool freshCg = cgFeed.updatedAt > 0 && block.timestamp >= cgFeed.updatedAt
+            && (block.timestamp - cgFeed.updatedAt) <= riskConfig.maxCoinGeckoAgeSec;
+        if (!freshEl1 || !freshCg) return false;
+
+        uint256 divBps = _absDiffBps(snap.oraclePx, cgFeed.refPrice);
+        if (divBps > riskConfig.maxPriceDivergenceBps) return false;
+
+        uint256 basisBps = 0;
+        if (snap.oraclePx > 0 && snap.markPx > snap.oraclePx) {
+            basisBps = ((snap.markPx - snap.oraclePx) * BPS) / snap.oraclePx;
+        }
+        uint256 baseMinBasis = cgFeed.weekendRegime ? riskConfig.minBasisWeekendBps : riskConfig.minBasisNormalBps;
+        uint256 reqBasis = baseMinBasis + (cgFeed.realizedVol1hBps / 10);
+        if (basisBps < reqBasis) return false;
+
+        if (snap.expectedSlippageBps > riskConfig.maxSlippageBps) return false;
+        if (coreWriter.callbackGasEscrow(address(this)) < riskConfig.minCallbackEscrowWei) return false;
+
+        uint256 cgCap = (cgFeed.elysiumPoolLiquidityUsd * riskConfig.cgSpotPoolCapBps) / BPS;
+        uint256 hcCap = (snap.depthWithin25BpsUsd * riskConfig.hcDepthCapBps) / BPS;
+        return cgCap > 0 && hcCap > 0;
+    }
 
     function previewRebalance() public view returns (RebalancePlan memory plan) {
         IEL1Read.MarketSnapshot memory snap = el1Read.getMarketSnapshot(perpAssetId);
@@ -580,6 +621,7 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
     }
 
     function rebalance() external nonReentrant whenNotPaused onlyKeeperOrOwner returns (uint256 nonce) {
+        if (hyperCoreAccount == address(0)) revert AccountNotBound();
         if (hedgeState == HedgeState.DELEVERAGING) revert DeleveragingActive(activeNonce);
         if (hedgeState == HedgeState.PENDING_HEDGE || hedgeState == HedgeState.PARTIAL_UNHEDGED) {
             revert PendingHedgeActive(activeNonce);
@@ -609,7 +651,7 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
 
         // Leg 1: Buy tokenized stock via ISpotRouter with strict oracle-anchored slippage floor
         uint256 minStockOut = _minStockOutForUsdc(plan.effectiveLegUsd, snap.spotPx);
-        usdc.approve(address(spotRouter), plan.effectiveLegUsd);
+        _safeApprove(address(usdc), address(spotRouter), plan.effectiveLegUsd);
         uint256 stockOut = spotRouter.swapUsdcForStock(plan.effectiveLegUsd, minStockOut);
         spotNotionalUsd += plan.effectiveLegUsd;
 
@@ -707,9 +749,10 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
         uint8 kind = pendingIntentKind[nonce];
 
         if (kind == INTENT_DELEVERAGE || kind == INTENT_UNWIND) {
-            if (filled && filledNotionalUsd > 0) {
+            uint256 effectiveFill = filledNotionalUsd > expected ? expected : filledNotionalUsd;
+            if (filled && effectiveFill > 0) {
                 shortPerpNotionalUsd =
-                    filledNotionalUsd >= shortPerpNotionalUsd ? 0 : shortPerpNotionalUsd - filledNotionalUsd;
+                    effectiveFill >= shortPerpNotionalUsd ? 0 : shortPerpNotionalUsd - effectiveFill;
             }
             if (shortPerpNotionalUsd == 0 && unhedgedDeltaUsd == 0) {
                 hedgeState = HedgeState.IDLE;
@@ -719,11 +762,11 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
                 hedgeState = HedgeState.HEDGED;
             }
         } else {
-            // INTENT_OPEN or INTENT_RETRY_HEDGE
-            if (filled && filledNotionalUsd > 0) {
-                shortPerpNotionalUsd += filledNotionalUsd;
-                uint256 deltaReduction = filledNotionalUsd >= expected ? expected : filledNotionalUsd;
-                unhedgedDeltaUsd = deltaReduction >= unhedgedDeltaUsd ? 0 : unhedgedDeltaUsd - deltaReduction;
+            // INTENT_OPEN or INTENT_RETRY_HEDGE (cap over-fill strictly to expected intent notional)
+            uint256 effectiveFill = filledNotionalUsd > expected ? expected : filledNotionalUsd;
+            if (filled && effectiveFill > 0) {
+                shortPerpNotionalUsd += effectiveFill;
+                unhedgedDeltaUsd = effectiveFill >= unhedgedDeltaUsd ? 0 : unhedgedDeltaUsd - effectiveFill;
                 hedgeState = unhedgedDeltaUsd == 0 ? HedgeState.HEDGED : HedgeState.PARTIAL_UNHEDGED;
             } else {
                 hedgeState = HedgeState.PARTIAL_UNHEDGED;
@@ -816,15 +859,37 @@ contract YieldXVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallback {
 
     function _sellSpotSlice(uint256 sliceUsd, uint256 spotPx1e8) internal returns (uint256 usdcRecovered) {
         uint256 stockBal = spotStock.balanceOf(address(this));
-        uint256 stockToSell = shortPerpNotionalUsd > 0 ? (stockBal * sliceUsd) / shortPerpNotionalUsd : stockBal;
+        uint256 totalSpotExp = shortPerpNotionalUsd + unhedgedDeltaUsd;
+        uint256 stockToSell = totalSpotExp > 0 ? (stockBal * sliceUsd) / totalSpotExp : stockBal;
         if (stockToSell > stockBal) stockToSell = stockBal;
 
         if (stockToSell > 0) {
             uint256 minUsdcOut = _minUsdcOutForStock(stockToSell, spotPx1e8);
-            spotStock.approve(address(spotRouter), stockToSell);
+            _safeApprove(address(spotStock), address(spotRouter), stockToSell);
             usdcRecovered = spotRouter.swapStockForUsdc(stockToSell, minUsdcOut);
-            spotNotionalUsd = sliceUsd >= spotNotionalUsd ? 0 : spotNotionalUsd - sliceUsd;
+            if (stockToSell >= stockBal) {
+                spotNotionalUsd = 0;
+            } else {
+                spotNotionalUsd = sliceUsd >= spotNotionalUsd ? 0 : spotNotionalUsd - sliceUsd;
+            }
+        } else {
+            spotNotionalUsd = 0;
         }
+    }
+
+    function _safeTransfer(address token, address to, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0xa9059cbb, to, amount));
+        if (!ok || (data.length != 0 && !abi.decode(data, (bool)))) revert SafeERC20Failed();
+    }
+
+    function _safeTransferFrom(address token, address from, address to, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0x23b872dd, from, to, amount));
+        if (!ok || (data.length != 0 && !abi.decode(data, (bool)))) revert SafeERC20Failed();
+    }
+
+    function _safeApprove(address token, address spender, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0x095ea7b3, spender, amount));
+        if (!ok || (data.length != 0 && !abi.decode(data, (bool)))) revert SafeERC20Failed();
     }
 
     function _minStockOutForUsdc(uint256 usdcIn, uint256 spotPx1e8) internal view returns (uint256) {

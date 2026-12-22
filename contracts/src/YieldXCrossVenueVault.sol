@@ -73,6 +73,7 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
     ArbState public arbState;
     uint256 public longNotionalUsd;
     uint256 public shortNotionalUsd;
+    uint256 public pendingOpenNotionalUsd;
     uint256 public activePendingIntents;
     uint256 public realizedFundingYieldUsd;
 
@@ -107,6 +108,7 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
         uint256 shortMarginRatioBps,
         uint256 sliceUsd
     );
+    event ArbPositionUnwound(uint256 indexed longNonce, uint256 indexed shortNonce, uint256 sliceUsd);
     event ArbCallbackReconciled(
         uint256 indexed nonce,
         bool isLong,
@@ -132,9 +134,11 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
     error ZeroAmount();
     error IdenticalVenues();
     error VaultPaused();
+    error AccountNotBound();
     error InvalidRiskConfig();
     error InvalidFee();
     error InvalidState();
+    error UnwindNotPermitted();
     error StalePrecompileData();
     error VenueMarkSpreadTooWide(uint256 spreadBps, uint256 maxAllowedBps);
     error SpreadBelowThreshold(uint256 spreadBps, uint256 minRequiredBps);
@@ -147,6 +151,7 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
     error DuplicateCallbackNonce(uint256 nonce);
     error MarginHealthy(uint256 longMarginBps, uint256 shortMarginBps, uint256 minMarginBps);
     error InsufficientIdleLiquidity();
+    error SafeERC20Failed();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -251,6 +256,8 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
     }
 
     function setAdapters(address _el1Read, address _coreWriter) external onlyOwner {
+        if (arbState == ArbState.PENDING_PAIR) revert PendingPairActive();
+        if (arbState == ArbState.DELEVERAGING) revert DeleveragingActive();
         if (_el1Read == address(0) || _coreWriter == address(0)) revert ZeroAddress();
         el1Read = IEL1Read(_el1Read);
         coreWriter = IElysiumCoreWriter(_coreWriter);
@@ -270,11 +277,11 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
 
     function creditFundingYield(uint256 amountUsd) external nonReentrant onlyKeeperOrOwner {
         if (amountUsd == 0) revert ZeroAmount();
-        usdc.transferFrom(msg.sender, address(this), amountUsd);
+        _safeTransferFrom(address(usdc), msg.sender, address(this), amountUsd);
 
         uint256 feeUsd = (amountUsd * performanceFeeBps) / BPS;
         if (feeUsd > 0 && feeRecipient != address(0)) {
-            usdc.transfer(feeRecipient, feeUsd);
+            _safeTransfer(address(usdc), feeRecipient, feeUsd);
             emit PerformanceFeeCollected(feeRecipient, feeUsd);
         }
 
@@ -289,14 +296,21 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
         return address(usdc);
     }
 
-    function idleUsdc() public view returns (uint256) {
-        uint256 bal = usdc.balanceOf(address(this));
-        return bal > totalClaimableRedeemUsdc ? bal - totalClaimableRedeemUsdc : 0;
+    /// @notice USDC collateral locked inside the vault backing open and pending perpetual legs on both venues.
+    function reservedMarginUsd() public view returns (uint256) {
+        return longNotionalUsd + shortNotionalUsd + pendingOpenNotionalUsd;
     }
 
-    /// @notice Mark-to-market live NAV combining idle USDC and signed unrealized PnL from both venues.
+    function idleUsdc() public view returns (uint256) {
+        uint256 bal = usdc.balanceOf(address(this));
+        uint256 reserved = totalClaimableRedeemUsdc + reservedMarginUsd();
+        return bal > reserved ? bal - reserved : 0;
+    }
+
+    /// @notice Mark-to-market live NAV combining vault USDC (excluding claimable liabilities) and signed unrealized PnL from both venues.
     function totalAssets() public view returns (uint256) {
-        uint256 nav = idleUsdc();
+        uint256 bal = usdc.balanceOf(address(this));
+        uint256 nav = bal > totalClaimableRedeemUsdc ? bal - totalClaimableRedeemUsdc : 0;
         if (hyperCoreAccount != address(0) && (longNotionalUsd > 0 || shortNotionalUsd > 0)) {
             int256 combinedPnl = 0;
             if (longNotionalUsd > 0) {
@@ -342,7 +356,7 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
         if (receiver == address(0)) revert ZeroAddress();
         shares = previewDeposit(assets);
         if (shares == 0) revert ZeroAmount();
-        usdc.transferFrom(msg.sender, address(this), assets);
+        _safeTransferFrom(address(usdc), msg.sender, address(this), assets);
         _mint(receiver, shares);
         emit Deposit(msg.sender, receiver, assets, shares);
     }
@@ -359,7 +373,7 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
         shares = previewWithdraw(assets);
         _spendAllowanceIfNeeded(shareOwner, shares);
         _burn(shareOwner, shares);
-        usdc.transfer(receiver, assets);
+        _safeTransfer(address(usdc), receiver, assets);
         emit Withdraw(msg.sender, receiver, shareOwner, assets, shares);
     }
 
@@ -375,7 +389,7 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
 
         _spendAllowanceIfNeeded(shareOwner, shares);
         _burn(shareOwner, shares);
-        usdc.transfer(receiver, assets);
+        _safeTransfer(address(usdc), receiver, assets);
         emit Withdraw(msg.sender, receiver, shareOwner, assets, shares);
     }
 
@@ -415,7 +429,7 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
 
         claimableRedeemUsdc[msg.sender] = 0;
         totalClaimableRedeemUsdc -= assets;
-        usdc.transfer(receiver, assets);
+        _safeTransfer(address(usdc), receiver, assets);
         emit RedeemClaimed(msg.sender, receiver, assets);
     }
 
@@ -466,6 +480,7 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
         onlyKeeperOrOwner
         returns (uint256 longNonce, uint256 shortNonce)
     {
+        if (hyperCoreAccount == address(0)) revert AccountNotBound();
         if (arbState == ArbState.DELEVERAGING) revert DeleveragingActive();
         if (arbState == ArbState.PENDING_PAIR || arbState == ArbState.ONE_LEG_EXPOSED) revert PendingPairActive();
 
@@ -506,6 +521,7 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
         shortNonce = _emitAndTrack(shortAssetId, false, false, false, plan.effectiveLegUsd, shortLimitPx, INTENT_OPEN);
 
         activePendingIntents += 2;
+        pendingOpenNotionalUsd += plan.effectiveLegUsd * 2;
         arbState = ArbState.PENDING_PAIR;
 
         emit ArbPairEmitted(longNonce, shortNonce, plan.effectiveLegUsd, netBasisSpread);
@@ -541,59 +557,164 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
 
         nonce = _emitAndTrack(assetId, needLong, needLong, false, notional, limitPx, INTENT_RETRY);
         activePendingIntents = 1;
+        pendingOpenNotionalUsd += notional;
         arbState = ArbState.PENDING_PAIR;
 
         emit ExposedLegRetried(nonce, needLong, notional);
     }
 
-    /// @notice 100ms dual-venue margin guard: reduces BOTH venues symmetrically if either leg drops below minMarginRatioBps.
-    function checkAndDeleverage() external nonReentrant onlyKeeperOrOwner returns (uint256 longNonce, uint256 shortNonce) {
-        if (arbState == ArbState.PENDING_PAIR) revert PendingPairActive();
-        if (arbState == ArbState.DELEVERAGING) revert DeleveragingActive();
-        uint256 pairedNotional = longNotionalUsd < shortNotionalUsd ? longNotionalUsd : shortNotionalUsd;
-        if (pairedNotional == 0) revert ZeroAmount();
+    /// @notice Orderly unwind when cross-venue basis compresses below threshold or to satisfy queued async redemptions.
+    function unwindPosition(uint256 targetUsd)
+        external
+        nonReentrant
+        onlyKeeperOrOwner
+        returns (uint256 longNonce, uint256 shortNonce)
+    {
+        if (arbState != ArbState.HEDGED && arbState != ArbState.ONE_LEG_EXPOSED) revert InvalidState();
+        if (longNotionalUsd == 0 && shortNotionalUsd == 0) revert ZeroAmount();
 
         uint256 escrowWei = coreWriter.callbackGasEscrow(address(this));
         if (escrowWei < riskConfig.minCallbackEscrowWei) {
             revert InsufficientCallbackEscrow(escrowWei, riskConfig.minCallbackEscrowWei);
         }
 
-        IEL1Read.AccountPosition memory longPos = el1Read.getAccountPosition(longAssetId, hyperCoreAccount);
-        IEL1Read.AccountPosition memory shortPos = el1Read.getAccountPosition(shortAssetId, hyperCoreAccount);
-        if (!_isFreshPosition(longPos) || !_isFreshPosition(shortPos)) revert StalePrecompileData();
+        IEL1Read.MarketSnapshot memory longSnap = _requireFreshSnapshot(longAssetId);
+        IEL1Read.MarketSnapshot memory shortSnap = _requireFreshSnapshot(shortAssetId);
 
-        if (
-            longPos.marginRatioBps >= riskConfig.minMarginRatioBps
-                && shortPos.marginRatioBps >= riskConfig.minMarginRatioBps
-        ) {
-            revert MarginHealthy(longPos.marginRatioBps, shortPos.marginRatioBps, riskConfig.minMarginRatioBps);
+        int256 longBasis = _signedBasisBps(longSnap.markPx, longSnap.oraclePx);
+        int256 shortBasis = _signedBasisBps(shortSnap.markPx, shortSnap.oraclePx);
+        uint256 netBasisSpread = shortBasis > longBasis ? uint256(shortBasis - longBasis) : 0;
+        if (netBasisSpread >= riskConfig.minBasisSpreadBps && totalPendingRedeemShares == 0) {
+            revert UnwindNotPermitted();
         }
 
-        IEL1Read.MarketSnapshot memory longSnap = el1Read.getMarketSnapshot(longAssetId);
-        IEL1Read.MarketSnapshot memory shortSnap = el1Read.getMarketSnapshot(shortAssetId);
-        uint256 minDepth = longSnap.depthWithin25BpsUsd < shortSnap.depthWithin25BpsUsd
-            ? longSnap.depthWithin25BpsUsd
-            : shortSnap.depthWithin25BpsUsd;
-        uint256 dualCap = (minDepth * riskConfig.hcDepthCapBps) / BPS;
+        uint256 sliceUsd = 0;
+        if (longNotionalUsd > 0 && shortNotionalUsd > 0) {
+            uint256 paired = longNotionalUsd < shortNotionalUsd ? longNotionalUsd : shortNotionalUsd;
+            sliceUsd = targetUsd == 0 || targetUsd > paired ? paired : targetUsd;
+            uint256 minDepth = longSnap.depthWithin25BpsUsd < shortSnap.depthWithin25BpsUsd
+                ? longSnap.depthWithin25BpsUsd
+                : shortSnap.depthWithin25BpsUsd;
+            uint256 dualCap = (minDepth * riskConfig.hcDepthCapBps) / BPS;
+            if (dualCap > 0 && dualCap < sliceUsd) sliceUsd = dualCap;
+            if (sliceUsd == 0) revert ZeroAmount();
 
-        uint256 sliceUsd = pairedNotional / 2;
-        if (dualCap > 0 && dualCap < sliceUsd) sliceUsd = dualCap;
-        if (sliceUsd == 0) sliceUsd = pairedNotional;
+            uint256 longCloseLimitPx = (longSnap.markPx * (BPS - riskConfig.maxSlippageBps)) / BPS;
+            uint256 shortCloseLimitPx = (shortSnap.markPx * (BPS + riskConfig.maxSlippageBps)) / BPS;
+            longNonce = _emitAndTrack(longAssetId, true, false, true, sliceUsd, longCloseLimitPx, INTENT_UNWIND);
+            shortNonce = _emitAndTrack(shortAssetId, false, true, true, sliceUsd, shortCloseLimitPx, INTENT_UNWIND);
+            activePendingIntents += 2;
+        } else if (longNotionalUsd > 0) {
+            sliceUsd = targetUsd == 0 || targetUsd > longNotionalUsd ? longNotionalUsd : targetUsd;
+            uint256 legCap = (longSnap.depthWithin25BpsUsd * riskConfig.hcDepthCapBps) / BPS;
+            if (legCap > 0 && legCap < sliceUsd) sliceUsd = legCap;
+            if (sliceUsd == 0) revert ZeroAmount();
+            uint256 longCloseLimitPx = (longSnap.markPx * (BPS - riskConfig.maxSlippageBps)) / BPS;
+            longNonce = _emitAndTrack(longAssetId, true, false, true, sliceUsd, longCloseLimitPx, INTENT_UNWIND);
+            activePendingIntents += 1;
+        } else {
+            sliceUsd = targetUsd == 0 || targetUsd > shortNotionalUsd ? shortNotionalUsd : targetUsd;
+            uint256 legCap = (shortSnap.depthWithin25BpsUsd * riskConfig.hcDepthCapBps) / BPS;
+            if (legCap > 0 && legCap < sliceUsd) sliceUsd = legCap;
+            if (sliceUsd == 0) revert ZeroAmount();
+            uint256 shortCloseLimitPx = (shortSnap.markPx * (BPS + riskConfig.maxSlippageBps)) / BPS;
+            shortNonce = _emitAndTrack(shortAssetId, false, true, true, sliceUsd, shortCloseLimitPx, INTENT_UNWIND);
+            activePendingIntents += 1;
+        }
 
-        uint256 longCloseLimitPx = (longSnap.markPx * (BPS - riskConfig.maxSlippageBps)) / BPS;
-        uint256 shortCloseLimitPx = (shortSnap.markPx * (BPS + riskConfig.maxSlippageBps)) / BPS;
-
-        longNonce =
-            _emitAndTrack(longAssetId, true, false, true, sliceUsd, longCloseLimitPx, INTENT_DELEVERAGE);
-        shortNonce =
-            _emitAndTrack(shortAssetId, false, true, true, sliceUsd, shortCloseLimitPx, INTENT_DELEVERAGE);
-
-        activePendingIntents += 2;
         arbState = ArbState.DELEVERAGING;
+        emit ArbPositionUnwound(longNonce, shortNonce, sliceUsd);
+    }
 
-        emit DualAutoDeleverageTriggered(
-            longNonce, shortNonce, longPos.marginRatioBps, shortPos.marginRatioBps, sliceUsd
-        );
+    /// @notice 100ms dual-venue margin guard: reduces BOTH venues symmetrically when paired, or reduces the lone open leg in ONE_LEG_EXPOSED.
+    function checkAndDeleverage() external nonReentrant onlyKeeperOrOwner returns (uint256 longNonce, uint256 shortNonce) {
+        if (arbState == ArbState.PENDING_PAIR) revert PendingPairActive();
+        if (arbState == ArbState.DELEVERAGING) revert DeleveragingActive();
+        if (longNotionalUsd == 0 && shortNotionalUsd == 0) revert ZeroAmount();
+
+        uint256 escrowWei = coreWriter.callbackGasEscrow(address(this));
+        if (escrowWei < riskConfig.minCallbackEscrowWei) {
+            revert InsufficientCallbackEscrow(escrowWei, riskConfig.minCallbackEscrowWei);
+        }
+
+        if (longNotionalUsd > 0 && shortNotionalUsd > 0) {
+            IEL1Read.AccountPosition memory longPos = el1Read.getAccountPosition(longAssetId, hyperCoreAccount);
+            IEL1Read.AccountPosition memory shortPos = el1Read.getAccountPosition(shortAssetId, hyperCoreAccount);
+            if (!_isFreshPosition(longPos) || !_isFreshPosition(shortPos)) revert StalePrecompileData();
+
+            if (
+                longPos.marginRatioBps >= riskConfig.minMarginRatioBps
+                    && shortPos.marginRatioBps >= riskConfig.minMarginRatioBps
+            ) {
+                revert MarginHealthy(longPos.marginRatioBps, shortPos.marginRatioBps, riskConfig.minMarginRatioBps);
+            }
+
+            IEL1Read.MarketSnapshot memory longSnap = el1Read.getMarketSnapshot(longAssetId);
+            IEL1Read.MarketSnapshot memory shortSnap = el1Read.getMarketSnapshot(shortAssetId);
+            uint256 minDepth = longSnap.depthWithin25BpsUsd < shortSnap.depthWithin25BpsUsd
+                ? longSnap.depthWithin25BpsUsd
+                : shortSnap.depthWithin25BpsUsd;
+            uint256 dualCap = (minDepth * riskConfig.hcDepthCapBps) / BPS;
+
+            uint256 pairedNotional = longNotionalUsd < shortNotionalUsd ? longNotionalUsd : shortNotionalUsd;
+            uint256 sliceUsd = pairedNotional / 2;
+            if (dualCap > 0 && dualCap < sliceUsd) sliceUsd = dualCap;
+            if (sliceUsd == 0) sliceUsd = pairedNotional;
+
+            uint256 longCloseLimitPx = (longSnap.markPx * (BPS - riskConfig.maxSlippageBps)) / BPS;
+            uint256 shortCloseLimitPx = (shortSnap.markPx * (BPS + riskConfig.maxSlippageBps)) / BPS;
+
+            longNonce =
+                _emitAndTrack(longAssetId, true, false, true, sliceUsd, longCloseLimitPx, INTENT_DELEVERAGE);
+            shortNonce =
+                _emitAndTrack(shortAssetId, false, true, true, sliceUsd, shortCloseLimitPx, INTENT_DELEVERAGE);
+
+            activePendingIntents += 2;
+            arbState = ArbState.DELEVERAGING;
+
+            emit DualAutoDeleverageTriggered(
+                longNonce, shortNonce, longPos.marginRatioBps, shortPos.marginRatioBps, sliceUsd
+            );
+        } else if (longNotionalUsd > 0) {
+            IEL1Read.AccountPosition memory longPos = el1Read.getAccountPosition(longAssetId, hyperCoreAccount);
+            if (!_isFreshPosition(longPos)) revert StalePrecompileData();
+            if (longPos.marginRatioBps >= riskConfig.minMarginRatioBps) {
+                revert MarginHealthy(longPos.marginRatioBps, BPS, riskConfig.minMarginRatioBps);
+            }
+
+            IEL1Read.MarketSnapshot memory longSnap = el1Read.getMarketSnapshot(longAssetId);
+            uint256 legCap = (longSnap.depthWithin25BpsUsd * riskConfig.hcDepthCapBps) / BPS;
+            uint256 sliceUsd = longNotionalUsd / 2;
+            if (legCap > 0 && legCap < sliceUsd) sliceUsd = legCap;
+            if (sliceUsd == 0) sliceUsd = longNotionalUsd;
+
+            uint256 longCloseLimitPx = (longSnap.markPx * (BPS - riskConfig.maxSlippageBps)) / BPS;
+            longNonce = _emitAndTrack(longAssetId, true, false, true, sliceUsd, longCloseLimitPx, INTENT_DELEVERAGE);
+            activePendingIntents += 1;
+            arbState = ArbState.DELEVERAGING;
+
+            emit DualAutoDeleverageTriggered(longNonce, 0, longPos.marginRatioBps, BPS, sliceUsd);
+        } else {
+            IEL1Read.AccountPosition memory shortPos = el1Read.getAccountPosition(shortAssetId, hyperCoreAccount);
+            if (!_isFreshPosition(shortPos)) revert StalePrecompileData();
+            if (shortPos.marginRatioBps >= riskConfig.minMarginRatioBps) {
+                revert MarginHealthy(BPS, shortPos.marginRatioBps, riskConfig.minMarginRatioBps);
+            }
+
+            IEL1Read.MarketSnapshot memory shortSnap = el1Read.getMarketSnapshot(shortAssetId);
+            uint256 legCap = (shortSnap.depthWithin25BpsUsd * riskConfig.hcDepthCapBps) / BPS;
+            uint256 sliceUsd = shortNotionalUsd / 2;
+            if (legCap > 0 && legCap < sliceUsd) sliceUsd = legCap;
+            if (sliceUsd == 0) sliceUsd = shortNotionalUsd;
+
+            uint256 shortCloseLimitPx = (shortSnap.markPx * (BPS + riskConfig.maxSlippageBps)) / BPS;
+            shortNonce =
+                _emitAndTrack(shortAssetId, false, true, true, sliceUsd, shortCloseLimitPx, INTENT_DELEVERAGE);
+            activePendingIntents += 1;
+            arbState = ArbState.DELEVERAGING;
+
+            emit DualAutoDeleverageTriggered(0, shortNonce, BPS, shortPos.marginRatioBps, sliceUsd);
+        }
     }
 
     // ───────────────────────── Idempotent Async Callback ─────────────────────────
@@ -612,19 +733,25 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
 
         bool isLong = pendingIntentIsLong[nonce];
         uint8 kind = pendingIntentKind[nonce];
+        uint256 expected = pendingIntentNotional[nonce];
+        uint256 effectiveFill = filledNotionalUsd > expected ? expected : filledNotionalUsd;
 
-        if (filled && filledNotionalUsd > 0) {
+        if (kind == INTENT_OPEN || kind == INTENT_RETRY) {
+            pendingOpenNotionalUsd = expected >= pendingOpenNotionalUsd ? 0 : pendingOpenNotionalUsd - expected;
+        }
+
+        if (filled && effectiveFill > 0) {
             if (kind == INTENT_DELEVERAGE || kind == INTENT_UNWIND) {
                 if (isLong) {
-                    longNotionalUsd = filledNotionalUsd >= longNotionalUsd ? 0 : longNotionalUsd - filledNotionalUsd;
+                    longNotionalUsd = effectiveFill >= longNotionalUsd ? 0 : longNotionalUsd - effectiveFill;
                 } else {
-                    shortNotionalUsd = filledNotionalUsd >= shortNotionalUsd ? 0 : shortNotionalUsd - filledNotionalUsd;
+                    shortNotionalUsd = effectiveFill >= shortNotionalUsd ? 0 : shortNotionalUsd - effectiveFill;
                 }
             } else {
                 if (isLong) {
-                    longNotionalUsd += filledNotionalUsd;
+                    longNotionalUsd += effectiveFill;
                 } else {
-                    shortNotionalUsd += filledNotionalUsd;
+                    shortNotionalUsd += effectiveFill;
                 }
             }
         }
@@ -719,6 +846,16 @@ contract YieldXCrossVenueVault is MinimalERC20, ReentrancyGuard, IHyperCoreCallb
     function _mulDivUp(uint256 x, uint256 y, uint256 d) internal pure returns (uint256) {
         uint256 p = x * y;
         return p == 0 ? 0 : ((p - 1) / d) + 1;
+    }
+
+    function _safeTransfer(address token, address to, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0xa9059cbb, to, amount));
+        if (!ok || (data.length != 0 && !abi.decode(data, (bool)))) revert SafeERC20Failed();
+    }
+
+    function _safeTransferFrom(address token, address from, address to, uint256 amount) internal {
+        (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0x23b872dd, from, to, amount));
+        if (!ok || (data.length != 0 && !abi.decode(data, (bool)))) revert SafeERC20Failed();
     }
 
     receive() external payable {}
