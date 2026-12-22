@@ -27,6 +27,65 @@ const SECTIONS = [
   { id: "networks", label: "Networks & Addresses" },
 ] as const;
 
+function CopyAddressButton({ address }: { address: string }) {
+  const [copied, setCopied] = useState(false);
+
+  function copy() {
+    navigator.clipboard?.writeText(address).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      aria-label={`Copy ${address}`}
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-surface text-fgMuted transition hover:bg-elevated hover:text-fg"
+    >
+      {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+    </button>
+  );
+}
+
+const TESTNET_CONTRACTS = [
+  [
+    "YieldXVault (yxUSDC)",
+    "0x6fb196b9824c12009029e5a7437891188208bbb1",
+    "ERC-4626 delta-neutral basis vault",
+  ],
+  [
+    "YieldXVaultFactory",
+    "0xea1d4f3c2efaf4ee2c84904b20040d9a37acd645",
+    "Vault registry & factory",
+  ],
+  [
+    "MockERC20 (USDC)",
+    "0x011ed327f1b089f7b97f6bcbaacede627b05618c",
+    "Testnet USDC (6 decimals, faucet enabled)",
+  ],
+  [
+    "MockERC20 (tNVDA)",
+    "0x0819103867dd0c037694c0ad8f19195e76b2463c",
+    "Tokenized NVDA spot asset (18 decimals)",
+  ],
+  [
+    "StockSpotAMM",
+    "0x3a95ba0626d4a7df9ed304c8bdb925142ae29c1e",
+    "Seeded $1M USDC / tNVDA spot pool",
+  ],
+  [
+    "MockEL1Read",
+    "0xfbed09e5e84670646e86821cec1bff320aa55792",
+    "IEL1Read precompile adapter",
+  ],
+  [
+    "MockElysiumCoreWriter",
+    "0x244f37de0e7f352a26b3614b7830dc50714d9f8b",
+    "IElysiumCoreWriter async intent adapter",
+  ],
+] as const;
+
 function CodeBlock({ code, lang = "bash" }: { code: string; lang?: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -565,6 +624,44 @@ export function DocsPage() {
                     Explorer <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-separate border-spacing-y-1.5 text-left text-xs">
+                  <thead>
+                    <tr className="text-[10px] font-medium uppercase tracking-wider text-fgMuted">
+                      <th className="px-3 py-1.5">Deployed Contracts (Testnet 99801)</th>
+                      <th className="px-3 py-1.5">Contract Address</th>
+                      <th className="px-3 py-1.5">Role</th>
+                    </tr>
+                  </thead>
+                  <tbody className="font-mono text-[11px]">
+                    {TESTNET_CONTRACTS.map(([name, addr, role]) => (
+                      <tr key={addr} className="bg-row">
+                        <td className="rounded-l-xl px-3 py-2.5 font-sans font-medium text-fg whitespace-nowrap">
+                          {name}
+                        </td>
+                        <td className="px-3 py-2.5 text-fgSecondary">
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={`${ELYSIUM_TESTNET.explorerUrl}/address/${addr}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 break-all text-fgSecondary transition hover:text-fg hover:underline"
+                            >
+                              {addr}
+                              <ExternalLink className="h-3 w-3 shrink-0 text-fgMuted" />
+                            </a>
+                            <CopyAddressButton address={addr} />
+                          </div>
+                        </td>
+                        <td className="rounded-r-xl px-3 py-2.5 font-sans text-fgMuted">
+                          {role}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
 
               <div className="overflow-x-auto">

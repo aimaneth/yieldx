@@ -61,7 +61,7 @@ cd contracts
 forge build
 forge test -vvv
 ```
-Expected result: **24/24 tests passing** across 4 suites (`YieldXVaultTest` 7/7, `YieldXVaultSecurityTest` 9/9, `YieldXVaultFuzzTest` 5/5, `YieldXVaultInvariantTest` 3/3 × 128k calls).
+Expected result: **59/59 tests passing** across 8 suites (including exploit tests, stateless fuzzing, and multi-actor stateful invariants).
 
 To deploy to Elysium Testnet (Chain ID `99801`):
 ```powershell
@@ -110,3 +110,15 @@ npm run cf:deploy
 ## Networks & Links
 - **Elysium Testnet:** Chain ID `99801` (`0x185d9`) · RPC `https://testnet-rpc.elysium.kinetiq.xyz` · Explorer `https://elysium.kinetiq.xyz/testnet-explorer` · Faucet `https://elysium.kinetiq.xyz/testnet-faucet`
 - **Elysium Mainnet:** Chain ID `99901` · RPC `https://rpc.elysium.kinetiq.xyz` · Explorer `https://elysium.kinetiq.xyz/explorer`
+
+### Deployed Contracts (Elysium Testnet `99801`)
+
+| Contract | Address | Role |
+| --- | --- | --- |
+| **`YieldXVault` (`yxUSDC`)** | [`0x6fb196b9824c12009029e5a7437891188208bbb1`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x6fb196b9824c12009029e5a7437891188208bbb1) | ERC-4626 delta-neutral basis vault |
+| **`YieldXVaultFactory`** | [`0xea1d4f3c2efaf4ee2c84904b20040d9a37acd645`](https://elysium.kinetiq.xyz/testnet-explorer/address/0xea1d4f3c2efaf4ee2c84904b20040d9a37acd645) | Vault registry & factory |
+| **`MockERC20` (`USDC`)** | [`0x011ed327f1b089f7b97f6bcbaacede627b05618c`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x011ed327f1b089f7b97f6bcbaacede627b05618c) | Testnet USDC (6 decimals, faucet enabled) |
+| **`MockERC20` (`tNVDA`)** | [`0x0819103867dd0c037694c0ad8f19195e76b2463c`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x0819103867dd0c037694c0ad8f19195e76b2463c) | Tokenized NVDA spot asset (18 decimals) |
+| **`StockSpotAMM`** | [`0x3a95ba0626d4a7df9ed304c8bdb925142ae29c1e`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x3a95ba0626d4a7df9ed304c8bdb925142ae29c1e) | Seeded $1M USDC / tNVDA spot pool |
+| **`MockEL1Read`** | [`0xfbed09e5e84670646e86821cec1bff320aa55792`](https://elysium.kinetiq.xyz/testnet-explorer/address/0xfbed09e5e84670646e86821cec1bff320aa55792) | `IEL1Read` precompile adapter |
+| **`MockElysiumCoreWriter`** | [`0x244f37de0e7f352a26b3614b7830dc50714d9f8b`](https://elysium.kinetiq.xyz/testnet-explorer/address/0x244f37de0e7f352a26b3614b7830dc50714d9f8b) | `IElysiumCoreWriter` async intent adapter |
