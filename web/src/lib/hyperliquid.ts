@@ -118,6 +118,9 @@ const INDICES_ETF_TICKERS = new Set([
   "XLE",
   "ARKK",
   "SMH",
+  "JP225",
+  "KR200",
+  "NIFTY",
 ]);
 
 const PREIPO_AI_TICKERS = new Set([
@@ -140,6 +143,10 @@ const PREIPO_AI_TICKERS = new Set([
   "FIGMA",
   "DISCORD",
   "KLARNA",
+  "MINIMAX",
+  "ZHIPU",
+  "SHEIN",
+  "JIO",
 ]);
 
 const FEATURED_COINS = new Set([
@@ -216,6 +223,9 @@ const FX_FLAG_MAP: Record<string, string> = {
   "10Y": "us",
   "2Y": "us",
   "30Y": "us",
+  JP225: "jp",
+  KR200: "kr",
+  NIFTY: "in",
 };
 
 const BRAND_DOMAIN_MAP: Record<string, string> = {
@@ -246,7 +256,37 @@ const BRAND_DOMAIN_MAP: Record<string, string> = {
   SNDK: "sandisk.com",
   CRCL: "circle.com",
   NBIS: "nebius.com",
+  SOFI: "sofi.com",
+  XIAOMI: "mi.com",
+  AMEC: "amec-inc.com",
+  HO: "thalesgroup.com",
+  BIRD: "allbirds.com",
+  COHR: "coherent.com",
+  GIGADEV: "gigadevice.com",
+  HYUNDAI: "hyundai.com",
+  JIO: "jio.com",
+  MINIMAX: "minimaxi.com",
+  SHEIN: "shein.com",
+  SOFTBANK: "group.softbank",
+  TCNT: "tencent.com",
+  ZHIPU: "zhipuai.cn",
 };
+
+const STOCK_LOGO_PROXY: Record<string, string> = {
+  NVDL: "NVDA",
+  MUU: "MU",
+};
+
+const PARQET_UNSUPPORTED = new Set([
+  "BOT",
+  "LYTE",
+  "NCLD",
+  "PURRDAT",
+  "SHAZ",
+  "SNXX",
+  "TREAD",
+  "VAR",
+]);
 
 const CRYPTO_PROXY_MAP: Record<string, string> = {
   BTCD: "BTC",
@@ -256,6 +296,8 @@ const CRYPTO_PROXY_MAP: Record<string, string> = {
   ETHBTC: "ETH",
   SOLBTC: "SOL",
   BVIV: "BTC",
+  HYPE2: "HYPE",
+  QNT: "QNT",
 };
 
 let cgLogoCache: { map: Map<string, string>; ts: number } | null = null;
@@ -356,6 +398,12 @@ function resolveMarketLogo(category: MarketCategory, symbol: string, cgLogoMap: 
   }
 
   if (category === "stocks") {
+    if (STOCK_LOGO_PROXY[upper]) {
+      return `https://assets.parqet.com/logos/symbol/${encodeURIComponent(STOCK_LOGO_PROXY[upper])}?format=png`;
+    }
+    if (PARQET_UNSUPPORTED.has(upper) || !/^[A-Z]{1,5}$/.test(upper)) {
+      return cgLogoMap.get(upper) ?? "";
+    }
     return `https://assets.parqet.com/logos/symbol/${encodeURIComponent(upper)}?format=png`;
   }
 
