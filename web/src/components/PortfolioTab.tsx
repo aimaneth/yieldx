@@ -3,6 +3,7 @@
 import { ArrowUpRight, Trash2, Vault } from "lucide-react";
 import type { PortfolioState } from "@/lib/portfolio";
 import { TokenAvatar } from "./TokenAvatar";
+import { YieldXLogo } from "./YieldXLogo";
 import { fmtUsd, type MarketsPayload } from "./types";
 
 interface PortfolioTabProps {
@@ -26,8 +27,16 @@ export function PortfolioTab({
 
   let weightedAprNum = 0;
   for (const p of positions) {
-    const m = data.hyperliquid.markets.find((x) => x.coin === p.coin);
-    const apr = Math.max(m?.fundingAprPct ?? 0, 0);
+    let apr = 0;
+    if (p.coin === "yxUSD") {
+      apr = Math.max(data.yxUsd.blendedAprPct, 0);
+    } else if (p.coin.startsWith("arb:")) {
+      const a = data.crossVenueArbs.find((x) => x.id === p.coin);
+      apr = Math.max(a?.netSpreadAprPct ?? 0, 0);
+    } else {
+      const m = data.hyperliquid.markets.find((x) => x.coin === p.coin);
+      apr = Math.max(m?.fundingAprPct ?? 0, 0);
+    }
     weightedAprNum += p.shares * apr;
   }
   const blendedApr = totalDeposited > 0 ? weightedAprNum / totalDeposited : 0;
@@ -123,17 +132,32 @@ export function PortfolioTab({
               hourly yield here.
             </p>
             <button
-              onClick={() => onManageVault("xyz:NVDA")}
+              onClick={() => onManageVault("yxUSD")}
               className="mt-4 rounded-xl bg-cta px-4 py-2 text-xs font-medium text-ctaFg transition hover:bg-ctaHover"
             >
-              Explore NVDA Vault
+              Explore yxUSD Vault
             </button>
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {positions.map((pos) => {
-              const m = data.hyperliquid.markets.find((x) => x.coin === pos.coin);
-              const apr = m?.fundingAprPct ?? 0;
+              const isMeta = pos.coin === "yxUSD";
+              const isArb = pos.coin.startsWith("arb:");
+              const arbItem = isArb ? data.crossVenueArbs.find((x) => x.id === pos.coin) : undefined;
+              const m = !isMeta && !isArb ? data.hyperliquid.markets.find((x) => x.coin === pos.coin) : undefined;
+              const apr = isMeta
+                ? data.yxUsd.blendedAprPct
+                : isArb
+                  ? (arbItem?.netSpreadAprPct ?? 0)
+                  : (m?.fundingAprPct ?? 0);
+              const title = isMeta
+                ? "yxUSD Auto Vault"
+                : isArb
+                  ? `${pos.symbol} Cross-Venue Arb`
+                  : `${pos.symbol} Basis Vault`;
+              const receipt = isMeta ? "yxUSD" : isArb ? `yxARB-${pos.symbol}` : `yx${pos.symbol}`;
+              const leg1Label = isMeta ? "Allocated" : isArb ? "Long Perp" : "Spot Leg";
+              const leg2Label = isMeta ? "Hedged" : isArb ? "Short Perp" : "Short Leg";
               return (
                 <div
                   key={pos.coin}
@@ -141,13 +165,17 @@ export function PortfolioTab({
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-center gap-3">
-                      <TokenAvatar src={pos.logoUrl} symbol={pos.symbol} size={36} />
-                      <div>
-                        <div className="text-sm font-semibold text-fg">
-                          {pos.symbol} Basis Vault
+                      {isMeta ? (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cta text-ctaFg">
+                          <YieldXLogo className="h-4 w-4" />
                         </div>
+                      ) : (
+                        <TokenAvatar src={pos.logoUrl} symbol={pos.symbol} size={36} />
+                      )}
+                      <div>
+                        <div className="text-sm font-semibold text-fg">{title}</div>
                         <div className="font-mono text-[11px] text-fgMuted">
-                          {pos.shares.toLocaleString()} yx{pos.symbol}
+                          {pos.shares.toLocaleString()} {receipt}
                         </div>
                       </div>
                     </div>
@@ -166,11 +194,11 @@ export function PortfolioTab({
 
                   <div className="grid grid-cols-3 gap-2 rounded-xl bg-surface p-3 font-mono text-xs tabular-nums">
                     <div>
-                      <div className="font-sans text-[10px] text-fgMuted">Spot Leg</div>
+                      <div className="font-sans text-[10px] text-fgMuted">{leg1Label}</div>
                       <div className="mt-0.5 text-fg">{fmtUsd(pos.spotUsd)}</div>
                     </div>
                     <div>
-                      <div className="font-sans text-[10px] text-fgMuted">Short Leg</div>
+                      <div className="font-sans text-[10px] text-fgMuted">{leg2Label}</div>
                       <div className="mt-0.5 text-fg">−{fmtUsd(pos.shortUsd)}</div>
                     </div>
                     <div>

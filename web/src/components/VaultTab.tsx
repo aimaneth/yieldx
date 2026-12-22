@@ -19,14 +19,18 @@ import {
 import type { ActivityItem, VaultPosition } from "@/lib/portfolio";
 import type { SimulationResult } from "@/lib/vaultEngine";
 import { DottedAreaChart } from "./DottedAreaChart";
+import { CrossVenueArbView } from "./CrossVenueArbView";
 import { InfoTooltip } from "./InfoTooltip";
+import { MetaVaultView } from "./MetaVaultView";
 import { TokenAvatar } from "./TokenAvatar";
 import { TxModal, type TxModalPhase } from "./TxModal";
+import { YieldXLogo } from "./YieldXLogo";
 import { useWallet } from "./WalletContext";
 import { fmtCompactUsd, fmtUsd, type MarketsPayload } from "./types";
 
 interface VaultTabProps {
   data: MarketsPayload;
+  selectedCoin: string;
   selectedMarket: Hip3Market;
   onSelectTicker: (coin: string) => void;
   depositUsd: number;
@@ -109,6 +113,7 @@ function RealBacktestChart({ backtest, loading }: { backtest: BacktestData | nul
 
 export function VaultTab({
   data,
+  selectedCoin,
   selectedMarket,
   onSelectTicker,
   depositUsd,
@@ -128,8 +133,22 @@ export function VaultTab({
   const [btLoading, setBtLoading] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [liveL2, setLiveL2] = useState<L2Metrics | null>(null);
-  const [pickerCategory, setPickerCategory] = useState<"featured" | MarketCategory>("featured");
+  const [pickerCategory, setPickerCategory] = useState<"featured" | "arb" | MarketCategory>(
+    selectedCoin.startsWith("arb:") ? "arb" : "featured"
+  );
   const [pickerQuery, setPickerQuery] = useState("");
+
+  const isMetaMode = selectedCoin === "yxUSD";
+  const activeArb = selectedCoin.startsWith("arb:")
+    ? (data.crossVenueArbs.find((a) => a.id === selectedCoin) ?? data.crossVenueArbs[0] ?? null)
+    : null;
+  const strategyKind = isMetaMode ? "meta" : activeArb ? "arb" : "basis";
+
+  useEffect(() => {
+    if (selectedCoin.startsWith("arb:")) {
+      setPickerCategory("arb");
+    }
+  }, [selectedCoin]);
 
   const onChainReady = isOnChainVaultConfigured();
   const [chainBal, setChainBal] = useState<{ usdc: number; shares: number } | null>(null);
@@ -144,6 +163,10 @@ export function VaultTab({
   const [txExplorerUrl, setTxExplorerUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isMetaMode || activeArb) {
+      setBtLoading(false);
+      return;
+    }
     let cancelled = false;
     setBtLoading(true);
     fetch(
@@ -161,7 +184,7 @@ export function VaultTab({
     return () => {
       cancelled = true;
     };
-  }, [selectedMarket.coin, depositUsd, backtestDays]);
+  }, [isMetaMode, activeArb, selectedMarket.coin, depositUsd, backtestDays]);
 
   useEffect(() => {
     if (!onChainReady || !walletAddress) {
@@ -174,7 +197,7 @@ export function VaultTab({
   }, [onChainReady, walletAddress]);
 
   useEffect(() => {
-    if (selectedMarket.l2) {
+    if (isMetaMode || activeArb || selectedMarket.l2) {
       setLiveL2(null);
       return;
     }
@@ -189,9 +212,24 @@ export function VaultTab({
     return () => {
       cancelled = true;
     };
-  }, [selectedMarket.coin, selectedMarket.l2]);
+  }, [isMetaMode, activeArb, selectedMarket.coin, selectedMarket.l2]);
 
   const activeL2 = selectedMarket.l2 ?? liveL2;
+
+  const pickerArbs = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    const list = data.crossVenueArbs.filter((a) => {
+      if (!q) return true;
+      return (
+        a.canonicalSymbol.toLowerCase().includes(q) ||
+        a.longLeg.coin.toLowerCase().includes(q) ||
+        a.shortLeg.coin.toLowerCase().includes(q) ||
+        a.longLeg.dex.toLowerCase().includes(q) ||
+        a.shortLeg.dex.toLowerCase().includes(q)
+      );
+    });
+    return list.slice(0, 24);
+  }, [data.crossVenueArbs, pickerQuery]);
 
   const pickerMarkets = useMemo(() => {
     const q = pickerQuery.trim().toLowerCase();
@@ -204,17 +242,26 @@ export function VaultTab({
         );
       }
       if (pickerCategory === "featured") return Boolean(m.featured);
+      if (pickerCategory === "arb") return false;
       return m.category === pickerCategory;
     });
     const top = list.slice(0, 24);
-    if (!top.some((m) => m.coin === selectedMarket.coin)) {
+    if (!isMetaMode && !activeArb && pickerCategory !== "arb" && !top.some((m) => m.coin === selectedMarket.coin)) {
       return [selectedMarket, ...top];
     }
     return top;
-  }, [data.hyperliquid.markets, pickerCategory, pickerQuery, selectedMarket]);
+  }, [data.hyperliquid.markets, pickerCategory, pickerQuery, isMetaMode, activeArb, selectedMarket]);
 
-  const shareSymbol = `yx${selectedMarket.symbol}`;
-  const userShares = onChainReady && chainBal ? chainBal.shares : (position?.shares ?? 0);
+  const activeCoinKey = isMetaMode ? "yxUSD" : activeArb ? activeArb.id : selectedMarket.coin;
+  const activeSymbol = isMetaMode ? "yxUSD" : activeArb ? activeArb.canonicalSymbol : selectedMarket.symbol;
+  const activeLogoUrl = isMetaMode ? "" : activeArb ? activeArb.logoUrl : selectedMarket.logoUrl;
+  const shareSymbol = isMetaMode
+    ? "yxUSD"
+    : activeArb
+      ? `yxARB-${activeArb.canonicalSymbol}`
+      : `yx${selectedMarket.symbol}`;
+  const userShares =
+    !isMetaMode && !activeArb && onChainReady && chainBal ? chainBal.shares : (position?.shares ?? 0);
 
   const topPool = data.coingecko.pools[0];
   const cgLiquidity = topPool?.reserveUsd ?? 1_500_000;
@@ -222,18 +269,37 @@ export function VaultTab({
 
   const cgCapUsd = Math.round(cgLiquidity * 0.05);
   const hcCapUsd = Math.round(hcDepth * 0.25);
-  const safeLegCapUsd = Math.min(cgCapUsd, hcCapUsd);
-  const effectiveLeg = Math.min(Math.round(depositUsd / 2), cgCapUsd, hcCapUsd);
-  const bindingConstraint =
-    hcCapUsd < Math.min(Math.round(depositUsd / 2), cgCapUsd)
-      ? "EL1Read Depth Cap"
-      : cgCapUsd < Math.round(depositUsd / 2)
-        ? "Elysium Pool Cap"
-        : "50% Capital Split";
+  const safeLegCapUsd = isMetaMode
+    ? data.yxUsd.totalSafeCapacityUsd
+    : activeArb
+      ? activeArb.safeLegCapUsd
+      : Math.min(cgCapUsd, hcCapUsd);
+  const effectiveLeg = isMetaMode
+    ? Math.min(Math.round(depositUsd / 2), Math.round(data.yxUsd.totalSafeCapacityUsd / 2))
+    : activeArb
+      ? Math.min(Math.round(depositUsd / 2), activeArb.safeLegCapUsd)
+      : Math.min(Math.round(depositUsd / 2), cgCapUsd, hcCapUsd);
+  const bindingConstraint = isMetaMode
+    ? `Auto-capped ≤${data.yxUsd.maxSleeveWeightPct}%/sleeve`
+    : activeArb
+      ? `Dual-Venue OI (${fmtCompactUsd(activeArb.minOiUsd)})`
+      : hcCapUsd < Math.min(Math.round(depositUsd / 2), cgCapUsd)
+        ? "EL1Read Depth Cap"
+        : cgCapUsd < Math.round(depositUsd / 2)
+          ? "Elysium Pool Cap"
+          : "50% Capital Split";
 
   const slip50k = activeL2?.slippage50kBps ?? 10;
-  const displayApr = backtest && backtest.hoursCount > 0 ? backtest.realizedAprPct : selectedMarket.fundingAprPct;
-  const estAnnualYield = Math.round(effectiveLeg * (Math.max(0, displayApr) / 100));
+  const displayApr = isMetaMode
+    ? data.yxUsd.blendedAprPct
+    : activeArb
+      ? activeArb.netSpreadAprPct
+      : backtest && backtest.hoursCount > 0
+        ? backtest.realizedAprPct
+        : selectedMarket.fundingAprPct;
+  const estAnnualYield = isMetaMode
+    ? Math.round(depositUsd * (Math.max(0, displayApr) / 100))
+    : Math.round(effectiveLeg * (Math.max(0, displayApr) / 100));
 
   const spotPnl = Math.round(effectiveLeg * (movePct / 100));
   const shortPnl = -spotPnl;
@@ -273,7 +339,7 @@ export function VaultTab({
   async function confirmTransaction() {
     const provider = getProvider();
 
-    if (onChainReady && provider && walletAddress && !isWatchOnly) {
+    if (!isMetaMode && !activeArb && onChainReady && provider && walletAddress && !isWatchOnly) {
       setTxPhase("EXECUTING");
       setTxStep(0);
       setTxError(null);
@@ -331,11 +397,11 @@ export function VaultTab({
       setTimeout(() => setTxStep(2), 600);
       setTimeout(() => setTxStep(3), 900);
       setTimeout(() => {
-        onRecordWithdraw(selectedMarket.coin, redeemAmt, {
+        onRecordWithdraw(activeCoinKey, redeemAmt, {
           id: `${Date.now()}`,
           type: "WITHDRAW",
-          coin: selectedMarket.coin,
-          symbol: selectedMarket.symbol,
+          coin: activeCoinKey,
+          symbol: activeSymbol,
           amountUsd: redeemAmt,
           status: `Preview redeemed ${redeemAmt.toLocaleString()} ${shareSymbol}`,
           timestamp: new Date().toISOString(),
@@ -343,6 +409,49 @@ export function VaultTab({
         setWithdrawShares(0);
         setTxPhase("SUCCESS");
       }, 1200);
+      return;
+    }
+
+    if (isMetaMode || activeArb) {
+      setTxPhase("EXECUTING");
+      setTxStep(0);
+      const nextNonce = nonce + 1;
+      setNonce(nextNonce);
+      setTimeout(() => setTxStep(1), 320);
+      setTimeout(() => setTxStep(2), 640);
+      setTimeout(() => setTxStep(3), 960);
+      setTimeout(() => {
+        const newShares = userShares + depositUsd;
+        const legVal = Math.round(depositUsd / 2);
+        onRecordDeposit(
+          {
+            coin: activeCoinKey,
+            symbol: activeSymbol,
+            logoUrl: activeLogoUrl,
+            shares: newShares,
+            depositedUsd: newShares,
+            spotUsd: (position?.spotUsd ?? 0) + legVal,
+            shortUsd: (position?.shortUsd ?? 0) + legVal,
+            unhedgedUsd: 0,
+            lastNonce: nextNonce,
+            updatedAt: new Date().toISOString(),
+          },
+          {
+            id: `${Date.now()}`,
+            type: "DEPOSIT",
+            coin: activeCoinKey,
+            symbol: activeSymbol,
+            amountUsd: depositUsd,
+            nonce: nextNonce,
+            status: isMetaMode
+              ? `Auto-allocated ${data.yxUsd.activeSleevesCount} sleeves · ${depositUsd.toLocaleString()} yxUSD`
+              : `Paired ${activeArb!.longLeg.dex}↔${activeArb!.shortLeg.dex} · ${depositUsd.toLocaleString()} ${shareSymbol}`,
+            timestamp: new Date().toISOString(),
+          }
+        );
+        setWithdrawShares(Math.round(newShares * 0.5));
+        setTxPhase("SUCCESS");
+      }, 1280);
       return;
     }
 
@@ -525,9 +634,13 @@ export function VaultTab({
             disabled={depositUsd <= 0}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-medium text-ctaFg transition hover:bg-ctaHover disabled:opacity-40"
           >
-            {onChainReady && walletAddress && !isWatchOnly
+            {!isMetaMode && !activeArb && onChainReady && walletAddress && !isWatchOnly
               ? "Deposit USDC (99801)"
-              : "Preview Deposit"}
+              : isMetaMode
+                ? "Deposit into yxUSD"
+                : activeArb
+                  ? `Open ${activeArb.canonicalSymbol} Arb`
+                  : "Preview Deposit"}
             <ArrowRight className="h-4 w-4" />
           </button>
 
@@ -567,7 +680,13 @@ export function VaultTab({
                 className="min-w-0 flex-1 bg-transparent font-mono text-2xl font-medium text-fg outline-none tabular-nums"
               />
               <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-xs font-medium text-fg">
-                <TokenAvatar src={selectedMarket.logoUrl} symbol={selectedMarket.symbol} size={18} />
+                {isMetaMode ? (
+                  <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-cta text-ctaFg">
+                    <YieldXLogo className="h-2.5 w-2.5" />
+                  </span>
+                ) : (
+                  <TokenAvatar src={activeLogoUrl} symbol={activeSymbol} size={18} />
+                )}
                 {shareSymbol}
               </span>
             </div>
@@ -635,6 +754,27 @@ export function VaultTab({
           >
             Featured
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPickerCategory("arb");
+              setPickerQuery("");
+            }}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+              pickerCategory === "arb" && !pickerQuery
+                ? "bg-cta text-ctaFg"
+                : "bg-surface text-fgSecondary hover:bg-elevated hover:text-fg"
+            }`}
+          >
+            <span>Funding Arb</span>
+            <span
+              className={`font-mono text-[10px] ${
+                pickerCategory === "arb" && !pickerQuery ? "opacity-75" : "text-fgMuted"
+              }`}
+            >
+              {data.crossVenueArbs.length}
+            </span>
+          </button>
           {MARKET_CATEGORIES.map((c) => {
             const active = pickerCategory === c.id && !pickerQuery;
             return (
@@ -681,44 +821,138 @@ export function VaultTab({
 
       {/* Spacious Horizontal Vault Picker */}
       <div className="flex max-w-full gap-2 overflow-x-auto snap-x no-scrollbar pb-1">
-        {pickerMarkets.map((m) => {
-          const active = m.coin === selectedMarket.coin;
-          return (
-            <button
-              key={m.coin}
-              onClick={() => {
-                onSelectTicker(m.coin);
-                setResult(null);
-              }}
-              className={`inline-flex shrink-0 snap-start items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition ${
-                active ? "bg-cta text-ctaFg" : "bg-surface text-fg hover:bg-elevated"
+        {pickerCategory === "featured" && !pickerQuery && (
+          <button
+            onClick={() => {
+              onSelectTicker("yxUSD");
+              setResult(null);
+            }}
+            className={`inline-flex shrink-0 snap-start items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition ${
+              isMetaMode ? "bg-cta text-ctaFg" : "bg-surface text-fg hover:bg-elevated"
+            }`}
+          >
+            <div
+              className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full ${
+                isMetaMode ? "bg-ctaFg/15 text-ctaFg" : "bg-cta text-ctaFg"
               }`}
             >
-              <TokenAvatar src={m.logoUrl} symbol={m.symbol} size={22} />
-              <div className="leading-tight">
-                <div className="text-xs font-semibold">{m.symbol}</div>
-                <div
-                  className={`font-mono text-[10px] tabular-nums ${
-                    active
-                      ? "opacity-80"
-                      : m.fundingAprPct > 0
-                        ? "text-success"
-                        : m.fundingAprPct < 0
-                          ? "text-danger"
-                          : "text-fgMuted"
+              <YieldXLogo className="h-3 w-3" />
+            </div>
+            <div className="leading-tight">
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <span>yxUSD</span>
+                <span
+                  className={`rounded px-1 py-px font-mono text-[8px] font-medium uppercase ${
+                    isMetaMode ? "bg-ctaFg/15 text-ctaFg" : "bg-inset text-fgMuted"
                   }`}
                 >
-                  {m.fundingAprPct > 0 ? "+" : ""}
-                  {m.fundingAprPct.toFixed(1)}%
-                </div>
+                  Auto
+                </span>
               </div>
-            </button>
-          );
-        })}
+              <div
+                className={`font-mono text-[10px] tabular-nums ${
+                  isMetaMode ? "opacity-80" : "text-success"
+                }`}
+              >
+                +{data.yxUsd.blendedAprPct.toFixed(1)}%
+              </div>
+            </div>
+          </button>
+        )}
+
+        {pickerCategory === "arb"
+          ? pickerArbs.map((arb) => {
+              const active = selectedCoin === arb.id;
+              return (
+                <button
+                  key={arb.id}
+                  onClick={() => {
+                    onSelectTicker(arb.id);
+                    setResult(null);
+                  }}
+                  className={`inline-flex shrink-0 snap-start items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition ${
+                    active ? "bg-cta text-ctaFg" : "bg-surface text-fg hover:bg-elevated"
+                  }`}
+                >
+                  <TokenAvatar src={arb.logoUrl} symbol={arb.canonicalSymbol} size={22} />
+                  <div className="leading-tight">
+                    <div className="flex items-center gap-1 text-xs font-semibold">
+                      <span>{arb.canonicalSymbol}</span>
+                      <span
+                        className={`font-mono text-[9px] uppercase ${
+                          active ? "opacity-75" : "text-fgMuted"
+                        }`}
+                      >
+                        {arb.longLeg.dex}↔{arb.shortLeg.dex}
+                      </span>
+                    </div>
+                    <div
+                      className={`font-mono text-[10px] tabular-nums ${
+                        active ? "opacity-80" : arb.netSpreadAprPct > 0 ? "text-success" : "text-fgMuted"
+                      }`}
+                    >
+                      +{arb.netSpreadAprPct.toFixed(1)}%
+                    </div>
+                  </div>
+                </button>
+              );
+            })
+          : pickerMarkets.map((m) => {
+              const active = !isMetaMode && !activeArb && m.coin === selectedMarket.coin;
+              return (
+                <button
+                  key={m.coin}
+                  onClick={() => {
+                    onSelectTicker(m.coin);
+                    setResult(null);
+                  }}
+                  className={`inline-flex shrink-0 snap-start items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition ${
+                    active ? "bg-cta text-ctaFg" : "bg-surface text-fg hover:bg-elevated"
+                  }`}
+                >
+                  <TokenAvatar src={m.logoUrl} symbol={m.symbol} size={22} />
+                  <div className="leading-tight">
+                    <div className="text-xs font-semibold">{m.symbol}</div>
+                    <div
+                      className={`font-mono text-[10px] tabular-nums ${
+                        active
+                          ? "opacity-80"
+                          : m.fundingAprPct > 0
+                            ? "text-success"
+                            : m.fundingAprPct < 0
+                              ? "text-danger"
+                              : "text-fgMuted"
+                      }`}
+                    >
+                      {m.fundingAprPct > 0 ? "+" : ""}
+                      {m.fundingAprPct.toFixed(1)}%
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
       </div>
 
       {/* Calm 2-Column Morpho Layout: Just 2 Focused Modules Left + 1 Sticky Card Right */}
       <div className="grid min-w-0 items-start gap-4 sm:gap-5 lg:grid-cols-12">
+        {isMetaMode ? (
+          <div className="min-w-0 lg:col-span-8">
+            <MetaVaultView
+              strategy={data.yxUsd}
+              depositUsd={depositUsd}
+              regimeLabel={data.regime.label}
+              onSelectSleeve={(coin) => {
+                setPickerCategory("featured");
+                onSelectTicker(coin);
+                setResult(null);
+              }}
+            />
+          </div>
+        ) : activeArb ? (
+          <div className="min-w-0 lg:col-span-8">
+            <CrossVenueArbView arb={activeArb} depositUsd={depositUsd} />
+          </div>
+        ) : (
         <div className="min-w-0 space-y-4 lg:col-span-8">
           {/* Module 1: Hero Vault Summary */}
           <div className="rounded-2xl bg-surface p-4 sm:p-7">
@@ -1039,6 +1273,7 @@ export function VaultTab({
             )}
           </div>
         </div>
+        )}
 
         {/* Sticky Desktop Action Card */}
         <div className="hidden min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:block">
@@ -1051,7 +1286,7 @@ export function VaultTab({
         <div className="mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-elevated p-3 shadow-2xl">
           <div className="pl-1">
             <div className="text-[10px] uppercase tracking-wider text-fgMuted">
-              {selectedMarket.symbol} Realized APR
+              {isMetaMode ? "yxUSD Blended APR" : activeArb ? `${activeArb.canonicalSymbol} Net Spread` : `${selectedMarket.symbol} Realized APR`}
             </div>
             <div
               className={`font-mono text-sm font-semibold tabular-nums ${
@@ -1083,9 +1318,19 @@ export function VaultTab({
           >
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <TokenAvatar src={selectedMarket.logoUrl} symbol={selectedMarket.symbol} size={26} />
+                {isMetaMode ? (
+                  <div className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-cta text-ctaFg">
+                    <YieldXLogo className="h-3.5 w-3.5" />
+                  </div>
+                ) : (
+                  <TokenAvatar src={activeLogoUrl} symbol={activeSymbol} size={26} />
+                )}
                 <span className="text-sm font-semibold text-fg">
-                  {selectedMarket.symbol} Basis Vault
+                  {isMetaMode
+                    ? "yxUSD Auto Vault"
+                    : activeArb
+                      ? `${activeArb.canonicalSymbol} Cross-Venue Arb`
+                      : `${selectedMarket.symbol} Basis Vault`}
                 </span>
               </div>
               <button
@@ -1105,9 +1350,40 @@ export function VaultTab({
         onClose={() => setTxOpen(false)}
         mode={actionMode}
         phase={txPhase}
-        symbol={selectedMarket.symbol}
-        coin={selectedMarket.coin}
-        logoUrl={selectedMarket.logoUrl}
+        strategyKind={strategyKind}
+        shareSymbolOverride={shareSymbol}
+        useBrandIcon={isMetaMode}
+        leg1Label={
+          isMetaMode
+            ? "Active sleeves"
+            : activeArb
+              ? `Long perp (${activeArb.longLeg.dex})`
+              : undefined
+        }
+        leg1Value={
+          isMetaMode
+            ? `${data.yxUsd.activeSleevesCount} vaults (≤${data.yxUsd.maxSleeveWeightPct}% each)`
+            : activeArb
+              ? `+${fmtUsd(effectiveLeg)} ${activeArb.longLeg.coin}`
+              : undefined
+        }
+        leg2Label={
+          isMetaMode
+            ? "Strategy"
+            : activeArb
+              ? `Short perp (${activeArb.shortLeg.dex})`
+              : undefined
+        }
+        leg2Value={
+          isMetaMode
+            ? "Auto-rotating delta-neutral"
+            : activeArb
+              ? `−${fmtUsd(effectiveLeg)} ${activeArb.shortLeg.coin}`
+              : undefined
+        }
+        symbol={activeSymbol}
+        coin={activeCoinKey}
+        logoUrl={activeLogoUrl}
         usdcLogoUrl={data.coingecko.tokenLogos?.usdc}
         amountUsd={actionMode === "DEPOSIT" ? depositUsd : Math.min(withdrawShares, userShares)}
         effectiveLegUsd={result?.effectiveLegUsd ?? effectiveLeg}
@@ -1115,12 +1391,12 @@ export function VaultTab({
         estYearlyYieldUsd={estAnnualYield}
         activeStep={txStep}
         nonce={nonce}
-        outcomeLabel="Full Fill"
+        outcomeLabel={isMetaMode ? "Auto-Allocated" : activeArb ? "Dual-Leg Hedged" : "Full Fill"}
         unhedgedDeltaUsd={0}
         errorMsg={txError}
         newBalanceShares={userShares}
         explorerUrl={txExplorerUrl}
-        isOnChain={onChainReady && Boolean(walletAddress) && !isWatchOnly}
+        isOnChain={!isMetaMode && !activeArb && onChainReady && Boolean(walletAddress) && !isWatchOnly}
         onConfirm={confirmTransaction}
       />
     </div>

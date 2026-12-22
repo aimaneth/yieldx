@@ -1,6 +1,7 @@
 import type { Hip3Market } from "@/lib/hyperliquid";
 import type { CoinGeckoData } from "@/lib/coingecko";
 import type { ElysiumRpcStatus } from "@/lib/elysium";
+import type { CrossVenueArb, YxUsdStrategy } from "@/lib/strategies";
 import type { MarketRegimeInfo } from "@/lib/vaultEngine";
 
 export interface MarketsPayload {
@@ -14,6 +15,8 @@ export interface MarketsPayload {
     error?: string;
   };
   coingecko: CoinGeckoData;
+  yxUsd: YxUsdStrategy;
+  crossVenueArbs: CrossVenueArb[];
 }
 
 export function fmtUsd(n: number, decimals = 0): string {

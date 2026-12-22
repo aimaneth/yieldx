@@ -8,6 +8,7 @@ import {
   type Hip3Market,
   type MarketCategory,
 } from "@/lib/hyperliquid";
+import type { CrossVenueArb } from "@/lib/strategies";
 import { DottedAreaChart } from "./DottedAreaChart";
 import { PoolPairAvatar, TokenAvatar } from "./TokenAvatar";
 import { fmtCompactUsd, fmtUsd, shortHash, type MarketsPayload } from "./types";
@@ -15,10 +16,13 @@ import { fmtCompactUsd, fmtUsd, shortHash, type MarketsPayload } from "./types";
 interface ScannerTabProps {
   data: MarketsPayload;
   onSelectMarket: (market: Hip3Market) => void;
+  onSelectArb: (arb: CrossVenueArb) => void;
 }
 
+type ViewMode = "perps" | "arb";
 type CategoryFilter = "all" | MarketCategory;
 type SortKey = "oi" | "apr" | "vol" | "basis";
+type ArbSortKey = "spread" | "oi" | "markDiff";
 type PageSize = 15 | 20 | 50;
 
 function buildPageNumbers(current: number, total: number): Array<number | "..."> {
@@ -55,16 +59,41 @@ function VolatilitySparkline({ candles }: { candles: Array<{ close: number; time
   );
 }
 
-export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
+export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProps) {
   const markets = data.hyperliquid.markets;
+  const arbs = data.crossVenueArbs;
   const cg = data.coingecko;
 
+  const [viewMode, setViewMode] = useState<ViewMode>("perps");
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("oi");
+  const [arbSortBy, setArbSortBy] = useState<ArbSortKey>("spread");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(20);
   const tableTopRef = useRef<HTMLDivElement>(null);
+
+  const filteredArbs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = arbs.filter((a) => {
+      if (!q) return true;
+      return (
+        a.canonicalSymbol.toLowerCase().includes(q) ||
+        a.longLeg.coin.toLowerCase().includes(q) ||
+        a.shortLeg.coin.toLowerCase().includes(q) ||
+        a.longLeg.dex.toLowerCase().includes(q) ||
+        a.shortLeg.dex.toLowerCase().includes(q)
+      );
+    });
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (arbSortBy === "oi") return b.minOiUsd - a.minOiUsd;
+      if (arbSortBy === "markDiff") return Math.abs(b.markSpreadBps) - Math.abs(a.markSpreadBps);
+      if (b.netSpreadAprPct !== a.netSpreadAprPct) return b.netSpreadAprPct - a.netSpreadAprPct;
+      return b.minOiUsd - a.minOiUsd;
+    });
+    return sorted;
+  }, [arbs, query, arbSortBy]);
 
   const counts = useMemo(() => {
     const map: Record<CategoryFilter, number> = {
@@ -191,19 +220,254 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
         </div>
       </div>
 
-      {/* All Perpetual Markets Explorer */}
+      {/* All Perpetual Markets & Cross-Venue Funding Arb Explorer */}
       <div ref={tableTopRef} className="rounded-2xl bg-surface p-3.5 sm:p-6">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
-          <div>
-            <h2 className="text-sm font-medium text-fg">All Perpetual Markets</h2>
-            <p className="mt-0.5 text-[11px] text-fgMuted sm:text-xs">
-              {filtered.length} markets · {fmtCompactUsd(filteredOi)} OI
-            </p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 sm:mb-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <h2 className="text-sm font-medium text-fg">
+                {viewMode === "perps" ? "All Perpetual Markets" : "Cross-HIP-3 Funding Arb"}
+              </h2>
+              <p className="mt-0.5 text-[11px] text-fgMuted sm:text-xs">
+                {viewMode === "perps"
+                  ? `${filtered.length} markets · ${fmtCompactUsd(filteredOi)} OI`
+                  : `${filteredArbs.length} parity-verified pairs · zero spot pool required`}
+              </p>
+            </div>
+            <div className="inline-flex gap-1 rounded-xl bg-inset p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode("perps");
+                  setPage(1);
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  viewMode === "perps" ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
+                }`}
+              >
+                Perpetuals ({markets.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode("arb");
+                  setPage(1);
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  viewMode === "arb" ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
+                }`}
+              >
+                Funding Arb ({arbs.length})
+              </button>
+            </div>
           </div>
           <span className="rounded-full bg-inset px-2.5 py-1 text-[10px] text-fgSecondary sm:px-3 sm:text-[11px]">
             {data.hyperliquid.cached ? "Cached 12s" : "Live"}
           </span>
         </div>
+
+        {viewMode === "arb" ? (
+          <>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-inset px-3 py-2 sm:w-auto sm:max-w-xs sm:flex-1">
+                <Search className="h-3.5 w-3.5 shrink-0 text-fgMuted" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search arb asset or venue..."
+                  className="min-w-0 flex-1 bg-transparent text-xs text-fg placeholder:text-fgMuted outline-none"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                    className="text-fgMuted hover:text-fg"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1 rounded-xl bg-inset p-1">
+                {(
+                  [
+                    ["spread", "Spread"],
+                    ["oi", "Min OI"],
+                    ["markDiff", "Mark Diff"],
+                  ] as Array<[ArbSortKey, string]>
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setArbSortBy(k)}
+                    className={`rounded-lg px-2.5 py-1 text-[10px] font-medium transition ${
+                      arbSortBy === k ? "bg-surface text-fg" : "text-fgMuted hover:text-fg"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Compact 3-Column Mobile Arb Table */}
+            <div className="-mx-1 overflow-x-auto px-1 md:hidden">
+              <table className="w-full border-separate border-spacing-y-1 text-left">
+                <thead>
+                  <tr className="text-[9px] font-medium uppercase tracking-wider text-fgMuted">
+                    <th className="px-2.5 py-1">Asset</th>
+                    <th className="px-2 py-1 text-right">Legs APR</th>
+                    <th className="px-2.5 py-1 text-right">Net Spread</th>
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {filteredArbs.map((a) => (
+                    <tr
+                      key={a.id}
+                      onClick={() => onSelectArb(a)}
+                      className="cursor-pointer bg-row transition active:bg-rowHover"
+                    >
+                      <td className="rounded-l-xl px-2.5 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <TokenAvatar src={a.logoUrl} symbol={a.canonicalSymbol} size={22} />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-fg">{a.canonicalSymbol}</div>
+                            <div className="font-mono text-[9px] uppercase text-fgMuted">
+                              {a.longLeg.dex} ↔ {a.shortLeg.dex} · {fmtCompactUsd(a.minOiUsd)}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-2 py-2.5 text-right font-mono text-[10px]">
+                        <div className="text-fgSecondary">
+                          L {a.longLeg.fundingAprPct > 0 ? "+" : ""}
+                          {a.longLeg.fundingAprPct.toFixed(1)}%
+                        </div>
+                        <div className="text-fgMuted">
+                          S {a.shortLeg.fundingAprPct > 0 ? "+" : ""}
+                          {a.shortLeg.fundingAprPct.toFixed(1)}%
+                        </div>
+                      </td>
+                      <td className="rounded-r-xl px-2.5 py-2.5 text-right font-mono">
+                        <div
+                          className={`text-xs font-semibold ${
+                            a.netSpreadAprPct > 0 ? "text-success" : "text-fgMuted"
+                          }`}
+                        >
+                          +{a.netSpreadAprPct.toFixed(2)}%
+                        </div>
+                        <div className="text-[10px] text-fgMuted">
+                          {Math.abs(a.markSpreadBps).toFixed(1)} bps
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Desktop 7-Column Arb Table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-separate border-spacing-y-1.5 text-left text-xs">
+                <thead>
+                  <tr className="text-[10px] font-medium uppercase tracking-wider text-fgMuted">
+                    <th className="px-4 py-2">Asset</th>
+                    <th className="px-3 py-2 text-right">Long Venue</th>
+                    <th className="px-3 py-2 text-right">Short Venue</th>
+                    <th className="px-3 py-2 text-right">Net Spread APR</th>
+                    <th className="px-3 py-2 text-right">Mark Diff</th>
+                    <th className="px-3 py-2 text-right">Min OI</th>
+                    <th className="px-4 py-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="font-mono tabular-nums">
+                  {filteredArbs.map((a) => (
+                    <tr
+                      key={a.id}
+                      onClick={() => onSelectArb(a)}
+                      className="cursor-pointer bg-row transition hover:bg-rowHover"
+                    >
+                      <td className="rounded-l-xl px-4 py-3 font-sans">
+                        <div className="flex items-center gap-3">
+                          <TokenAvatar src={a.logoUrl} symbol={a.canonicalSymbol} size={28} />
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-fg">{a.canonicalSymbol}</span>
+                              <span className="rounded-md bg-inset px-1.5 py-0.5 text-[9px] text-fgMuted">
+                                {CATEGORY_SHORT_LABEL[a.category]}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 font-mono text-[10px] uppercase text-fgMuted">
+                              {a.longLeg.dex} ↔ {a.shortLeg.dex}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <div className="text-fg">{a.longLeg.coin}</div>
+                        <div
+                          className={`text-[10px] ${
+                            a.longLeg.fundingAprPct < 0 ? "text-success" : "text-fgMuted"
+                          }`}
+                        >
+                          {a.longLeg.fundingAprPct > 0 ? "+" : ""}
+                          {a.longLeg.fundingAprPct.toFixed(2)}%
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <div className="text-fg">{a.shortLeg.coin}</div>
+                        <div
+                          className={`text-[10px] ${
+                            a.shortLeg.fundingAprPct > 0 ? "text-success" : "text-fgMuted"
+                          }`}
+                        >
+                          {a.shortLeg.fundingAprPct > 0 ? "+" : ""}
+                          {a.shortLeg.fundingAprPct.toFixed(2)}%
+                        </div>
+                      </td>
+                      <td
+                        className={`px-3 py-3 text-right font-semibold ${
+                          a.netSpreadAprPct > 0 ? "text-success" : "text-fgMuted"
+                        }`}
+                      >
+                        +{a.netSpreadAprPct.toFixed(2)}%
+                        <div className="text-[9px] font-normal text-fgMuted">
+                          Gross +{a.grossSpreadAprPct.toFixed(1)}%
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right text-fgSecondary">
+                        {a.markSpreadBps >= 0 ? "+" : "−"}
+                        {Math.abs(a.markSpreadBps).toFixed(1)} bps
+                      </td>
+                      <td className="px-3 py-3 text-right text-fg">{fmtCompactUsd(a.minOiUsd)}</td>
+                      <td className="rounded-r-xl px-4 py-3 text-right font-sans">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectArb(a);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-cta px-3 py-1.5 text-[11px] font-medium text-ctaFg transition hover:bg-ctaHover"
+                        >
+                          Open Arb
+                          <ArrowUpRight className="h-3 w-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredArbs.length === 0 && (
+              <div className="rounded-xl bg-inset py-10 text-center text-xs text-fgMuted">
+                No cross-venue arbitrage pairs match your search.
+              </div>
+            )}
+          </>
+        ) : (
+        <>
 
         {/* Segmented Category Tabs + Search + Sort */}
         <div className="mb-4 space-y-2.5">
@@ -561,6 +825,8 @@ export function ScannerTab({ data, onSelectMarket }: ScannerTabProps) {
               </div>
             )}
           </div>
+        )}
+        </>
         )}
       </div>
 

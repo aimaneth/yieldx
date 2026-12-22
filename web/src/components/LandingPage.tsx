@@ -484,6 +484,81 @@ export function LandingPage() {
                 View all →
               </Link>
             </div>
+
+            {data && (
+              <div className="grid gap-3 md:grid-cols-2">
+                <Link
+                  href="/app?vault=yxUSD"
+                  className="group flex items-center justify-between gap-4 rounded-2xl bg-surface p-5 transition hover:bg-elevated sm:p-6"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cta text-ctaFg">
+                      <YieldXLogo className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-fg">
+                          yxUSD Auto Rotating Dollar
+                        </span>
+                        <span
+                          className="rounded-full px-2 py-0.5 font-mono text-[9px] font-medium uppercase text-success"
+                          style={{ backgroundColor: "var(--success-bg)" }}
+                        >
+                          Meta Vault
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate text-xs text-fgMuted">
+                        Auto allocates across {data.yxUsd.activeSleevesCount} liquid positive funding
+                        vaults
+                      </p>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono tabular-nums">
+                    <div className="text-lg font-semibold text-success sm:text-xl">
+                      +{data.yxUsd.blendedAprPct.toFixed(2)}%
+                    </div>
+                    <div className="text-[10px] text-fgMuted">Net blended APR</div>
+                  </div>
+                </Link>
+
+                {data.crossVenueArbs[0] && (
+                  <Link
+                    href={`/app?vault=${encodeURIComponent(data.crossVenueArbs[0].id)}`}
+                    className="group flex items-center justify-between gap-4 rounded-2xl bg-surface p-5 transition hover:bg-elevated sm:p-6"
+                  >
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <TokenAvatar
+                        src={data.crossVenueArbs[0].logoUrl}
+                        symbol={data.crossVenueArbs[0].canonicalSymbol}
+                        size={44}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-fg">
+                            Cross Venue Funding Arbitrage
+                          </span>
+                          <span className="rounded-full bg-inset px-2 py-0.5 font-mono text-[9px] font-medium uppercase text-fgSecondary">
+                            {data.crossVenueArbs.length} Pairs
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-xs text-fgMuted">
+                          Top spread: {data.crossVenueArbs[0].canonicalSymbol} on{" "}
+                          {data.crossVenueArbs[0].longLeg.dex} and{" "}
+                          {data.crossVenueArbs[0].shortLeg.dex}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      <div className="text-lg font-semibold text-success sm:text-xl">
+                        +{data.crossVenueArbs[0].netSpreadAprPct.toFixed(2)}%
+                      </div>
+                      <div className="text-[10px] text-fgMuted">Net spread APR</div>
+                    </div>
+                  </Link>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {(() => {
                 const picks = [

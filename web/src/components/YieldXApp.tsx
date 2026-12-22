@@ -35,7 +35,7 @@ export function YieldXApp() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("vault");
-  const [selectedCoin, setSelectedCoin] = useState<string>("HYPE");
+  const [selectedCoin, setSelectedCoin] = useState<string>("yxUSD");
   const [depositUsd, setDepositUsd] = useState<number>(50_000);
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -235,12 +235,13 @@ export function YieldXApp() {
               {tab === "vault" && selectedMarket && (
                 <VaultTab
                   data={data}
+                  selectedCoin={selectedCoin}
                   selectedMarket={selectedMarket}
                   onSelectTicker={setSelectedCoin}
                   depositUsd={depositUsd}
                   onDepositChange={setDepositUsd}
                   walletAddress={address}
-                  position={portfolio.positions[selectedMarket.coin]}
+                  position={portfolio.positions[selectedCoin]}
                   onRecordDeposit={recordDeposit}
                   onRecordWithdraw={recordWithdraw}
                   onRecordActivity={recordActivity}
@@ -251,6 +252,10 @@ export function YieldXApp() {
                   data={data}
                   onSelectMarket={(m) => {
                     setSelectedCoin(m.coin);
+                    setTab("vault");
+                  }}
+                  onSelectArb={(arb) => {
+                    setSelectedCoin(arb.id);
                     setTab("vault");
                   }}
                 />

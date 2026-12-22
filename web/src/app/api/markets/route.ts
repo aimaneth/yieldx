@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { fetchHip3Markets } from "@/lib/hyperliquid";
 import { fetchCoinGeckoElysiumData } from "@/lib/coingecko";
 import { fetchElysiumTestnetStatus } from "@/lib/elysium";
+import { computeCrossVenueArbs, computeYxUsdStrategy } from "@/lib/strategies";
 import { detectUsEquityRegime } from "@/lib/vaultEngine";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,8 @@ interface MarketsResponse {
   elysium: Awaited<ReturnType<typeof fetchElysiumTestnetStatus>>;
   hyperliquid: Awaited<ReturnType<typeof fetchHip3Markets>>;
   coingecko: Awaited<ReturnType<typeof fetchCoinGeckoElysiumData>>;
+  yxUsd: ReturnType<typeof computeYxUsdStrategy>;
+  crossVenueArbs: ReturnType<typeof computeCrossVenueArbs>;
 }
 
 let cachedPayload: { data: MarketsResponse; ts: number } | null = null;
@@ -26,12 +29,17 @@ async function loadMarkets(): Promise<MarketsResponse> {
     fetchElysiumTestnetStatus(),
   ]);
 
+  const yxUsd = computeYxUsdStrategy(hl.markets, cg.totalLiquidityUsd);
+  const crossVenueArbs = computeCrossVenueArbs(hl.markets);
+
   return {
     timestamp: new Date().toISOString(),
     regime: detectUsEquityRegime(new Date()),
     elysium,
     hyperliquid: hl,
     coingecko: cg,
+    yxUsd,
+    crossVenueArbs,
   };
 }
 

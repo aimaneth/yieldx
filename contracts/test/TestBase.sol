@@ -4,6 +4,8 @@ pragma solidity ^0.8.24;
 interface Vm {
     function warp(uint256 newTimestamp) external;
     function prank(address msgSender) external;
+    function startPrank(address msgSender) external;
+    function stopPrank() external;
     function deal(address account, uint256 newBalance) external;
     function expectRevert() external;
     function expectRevert(bytes4 revertData) external;

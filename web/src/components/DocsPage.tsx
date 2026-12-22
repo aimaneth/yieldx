@@ -337,9 +337,38 @@ export function DocsPage() {
                 <code className="font-mono text-fg">claimRedeem</code>),{" "}
                 <code className="font-mono text-fg">retryUnhedgedDelta()</code>,{" "}
                 <code className="font-mono text-fg">unwindPosition()</code>, 2-step ownership,
-                pause guards, and a 10% performance fee routed to treasury. Verified by unit,
-                stateless fuzz, exploit-regression, and stateful Foundry invariant tests.
+                pause guards, and a 10% performance fee routed to treasury. Verified by 33 unit,
+                stateless fuzz, exploit-regression, meta-vault, cross-venue arb, and stateful
+                Foundry invariant tests.
               </p>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Single Asset</div>
+                  <div className="mt-1 font-mono font-semibold text-fg">YieldXVault.sol</div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-fgSecondary">
+                    Mints <code className="font-mono text-fg">yx*</code> shares pairing tokenized
+                    spot equity on Elysium with a 1× short HyperCore perp.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Meta Vault</div>
+                  <div className="mt-1 font-mono font-semibold text-fg">YieldXMetaVault.sol</div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-fgSecondary">
+                    Mints <code className="font-mono text-fg">yxUSD</code>. Auto-rotates USDC across
+                    eligible vaults enforcing per-sleeve <code className="font-mono text-fg">maxWeightBps</code>{" "}
+                    and dual liquidity caps.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Cross-HIP-3 Arb</div>
+                  <div className="mt-1 font-mono font-semibold text-fg">YieldXCrossVenueVault.sol</div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-fgSecondary">
+                    Mints <code className="font-mono text-fg">yxARB-*</code>. Pairs 1× Long + 1×
+                    Short perps across distinct HIP-3 venues with zero spot pool required.
+                  </p>
+                </div>
+              </div>
 
               <div className="overflow-x-auto">
                 <table className="w-full border-separate border-spacing-y-1.5 text-left text-xs">
@@ -468,7 +497,11 @@ export function DocsPage() {
               <h2 className="text-xl font-semibold tracking-tight text-fg">REST API Reference</h2>
               <p className="text-sm text-fgSecondary">
                 Next.js App Router endpoints powering live data, backtests, wallet verification, and
-                risk simulation.
+                risk simulation. <code className="font-mono text-fg">GET /api/markets</code> also
+                returns computed <code className="font-mono text-fg">yxUsd</code> meta-vault
+                allocations and parity-verified{" "}
+                <code className="font-mono text-fg">crossVenueArbs</code> pairs with zero extra
+                upstream subrequests.
               </p>
               <CodeBlock code={CURL_CODE} lang="bash · curl" />
             </section>

@@ -2,15 +2,24 @@
 
 import { Check, ExternalLink, Loader2, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { TokenAvatar } from "./TokenAvatar";
+import { YieldXLogo } from "./YieldXLogo";
 import { fmtUsd } from "./types";
 
 export type TxModalPhase = "REVIEW" | "EXECUTING" | "SUCCESS" | "ERROR";
+export type TxStrategyKind = "basis" | "meta" | "arb";
 
 interface TxModalProps {
   open: boolean;
   onClose: () => void;
   mode: "DEPOSIT" | "WITHDRAW";
   phase: TxModalPhase;
+  strategyKind?: TxStrategyKind;
+  shareSymbolOverride?: string;
+  leg1Label?: string;
+  leg1Value?: string;
+  leg2Label?: string;
+  leg2Value?: string;
+  useBrandIcon?: boolean;
   symbol: string;
   coin: string;
   logoUrl?: string | null;
@@ -30,12 +39,26 @@ interface TxModalProps {
   onConfirm: () => void;
 }
 
-const DEPOSIT_STEPS = [
-  "Checking EL1Read & CoinGecko guards",
-  "Buying tokenized spot stock on Elysium",
-  "Emitting CoreWriter short intent",
-  "Settling HyperCore callback nonce",
-];
+const DEPOSIT_STEPS: Record<TxStrategyKind, string[]> = {
+  basis: [
+    "Checking EL1Read & CoinGecko guards",
+    "Buying tokenized spot stock on Elysium",
+    "Emitting CoreWriter short intent",
+    "Settling HyperCore callback nonce",
+  ],
+  meta: [
+    "Evaluating active sleeve basis & caps",
+    "Checking CoinGecko & EL1Read guards",
+    "Allocating USDC across active sleeves",
+    "Minting yxUSD meta-vault shares",
+  ],
+  arb: [
+    "Checking dual-venue EL1Read freshness",
+    "Verifying mark parity & ±25bps depth",
+    "Emitting paired Long + Short intents",
+    "Reconciling dual HyperCore callbacks",
+  ],
+};
 
 const WITHDRAW_STEPS = [
   "Checking live HyperCore position",
@@ -49,6 +72,13 @@ export function TxModal({
   onClose,
   mode,
   phase,
+  strategyKind = "basis",
+  shareSymbolOverride,
+  leg1Label,
+  leg1Value,
+  leg2Label,
+  leg2Value,
+  useBrandIcon = false,
   symbol,
   coin,
   logoUrl,
@@ -69,8 +99,8 @@ export function TxModal({
 }: TxModalProps) {
   if (!open) return null;
 
-  const shareSymbol = `yx${symbol}`;
-  const execSteps = mode === "DEPOSIT" ? DEPOSIT_STEPS : WITHDRAW_STEPS;
+  const shareSymbol = shareSymbolOverride ?? `yx${symbol}`;
+  const execSteps = mode === "DEPOSIT" ? DEPOSIT_STEPS[strategyKind] : WITHDRAW_STEPS;
 
   return (
     <div
@@ -83,7 +113,13 @@ export function TxModal({
       >
         <div className="mb-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <TokenAvatar src={logoUrl} symbol={symbol} size={32} />
+            {useBrandIcon ? (
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cta text-ctaFg">
+                <YieldXLogo className="h-4 w-4" />
+              </div>
+            ) : (
+              <TokenAvatar src={logoUrl} symbol={symbol} size={32} />
+            )}
             <div>
               <h2 className="text-base font-semibold text-fg">
                 {phase === "REVIEW"
@@ -91,7 +127,11 @@ export function TxModal({
                     ? `Confirm ${symbol} Deposit`
                     : `Confirm ${symbol} Withdrawal`
                   : phase === "EXECUTING"
-                    ? "Executing Hedge Cycle"
+                    ? strategyKind === "meta"
+                      ? "Allocating yxUSD Sleeves"
+                      : strategyKind === "arb"
+                        ? "Executing Paired Arb Cycle"
+                        : "Executing Hedge Cycle"
                     : phase === "ERROR"
                       ? "Guard Halted Transaction"
                       : "Position Confirmed"}
@@ -124,11 +164,17 @@ export function TxModal({
                     ? fmtUsd(amountUsd)
                     : `${amountUsd.toLocaleString()} ${shareSymbol}`}
                 </span>
-                <TokenAvatar
-                  src={mode === "DEPOSIT" ? usdcLogoUrl : logoUrl}
-                  symbol={mode === "DEPOSIT" ? "USDC" : shareSymbol}
-                  size={24}
-                />
+                {mode !== "DEPOSIT" && useBrandIcon ? (
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-cta text-ctaFg">
+                    <YieldXLogo className="h-3.5 w-3.5" />
+                  </div>
+                ) : (
+                  <TokenAvatar
+                    src={mode === "DEPOSIT" ? usdcLogoUrl : logoUrl}
+                    symbol={mode === "DEPOSIT" ? "USDC" : shareSymbol}
+                    size={24}
+                  />
+                )}
               </div>
             </div>
 
@@ -136,15 +182,15 @@ export function TxModal({
               {mode === "DEPOSIT" ? (
                 <>
                   <div className="flex justify-between">
-                    <span className="text-fgMuted">Spot leg (Elysium)</span>
+                    <span className="text-fgMuted">{leg1Label ?? "Spot leg (Elysium)"}</span>
                     <span className="font-mono text-fg tabular-nums">
-                      +{fmtUsd(effectiveLegUsd)} {symbol}
+                      {leg1Value ?? `+${fmtUsd(effectiveLegUsd)} ${symbol}`}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-fgMuted">Short perp (HyperCore)</span>
+                    <span className="text-fgMuted">{leg2Label ?? "Short perp (HyperCore)"}</span>
                     <span className="font-mono text-fg tabular-nums">
-                      −{fmtUsd(effectiveLegUsd)} {coin}
+                      {leg2Value ?? `−${fmtUsd(effectiveLegUsd)} ${coin}`}
                     </span>
                   </div>
                   <div className="flex justify-between">
