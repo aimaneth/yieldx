@@ -1,26 +1,30 @@
-export function YieldXLogo({ className = "h-4 w-4" }: { className?: string }) {
+export function YieldXLogo({ className = "h-5 w-5" }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox="0 0 100 100"
       fill="none"
       aria-hidden="true"
       className={className}
     >
-      {/* Intersecting X lower wings */}
+      {/* Back folded needle facets (top-right & bottom-left) */}
       <path
-        d="M12 12L4.5 19.5M12 12L19.5 19.5"
-        stroke="currentColor"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-        opacity="0.45"
+        d="M96 10L57.2 48.3L50.1 41.2Z"
+        fill="currentColor"
+        fillOpacity="0.68"
       />
-      {/* Primary geometric Y mark */}
       <path
-        d="M4.5 4.5L12 12M19.5 4.5L12 12M12 12V19.5"
-        stroke="currentColor"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        d="M4 90L42.8 51.7L49.9 58.8Z"
+        fill="currentColor"
+        fillOpacity="0.68"
+      />
+      {/* Front folded ribbon facets (top-left & bottom-right) */}
+      <path
+        d="M21.8 27.6H36.4L57.2 48.3H42.6Z"
+        fill="currentColor"
+      />
+      <path
+        d="M42.8 51.7H57.4L78.2 72.4H63.6Z"
+        fill="currentColor"
       />
     </svg>
   );

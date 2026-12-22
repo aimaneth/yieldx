@@ -112,15 +112,43 @@ async function buildColoredDitherBuffer({ cols, rows, outW, outH, position = "ce
     .toBuffer();
 }
 
-// Unified geometric Y+X SVG emblem inline helper
+// Origami split X emblem inline helper (exact match to web/public/icons/icon.svg)
 function yxIconSvg(x, y, size, rx) {
-  const s = size / 24;
+  const pad = size * 0.1;
+  const s = (size - pad * 2) / 100;
+  const id = `yx_${x}_${y}`;
   return `
     <g transform="translate(${x}, ${y})">
-      <rect x="0" y="0" width="${size}" height="${size}" rx="${rx}" fill="#fafafa"/>
-      <g transform="scale(${s.toFixed(4)})">
-        <path d="M12 12L4.5 19.5M12 12L19.5 19.5" stroke="#09090b" stroke-width="2.9" stroke-linecap="round" stroke-opacity="0.38"/>
-        <path d="M4.5 4.5L12 12M19.5 4.5L12 12M12 12V19.5" stroke="#09090b" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
+      <defs>
+        <linearGradient id="${id}_tr" x1="96" y1="10" x2="50" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#e4e4e7"/>
+          <stop offset="58%" stop-color="#a1a1aa"/>
+          <stop offset="100%" stop-color="#52525b"/>
+        </linearGradient>
+        <linearGradient id="${id}_tl" x1="22" y1="28" x2="57" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#a1a1aa"/>
+          <stop offset="55%" stop-color="#e4e4e7"/>
+          <stop offset="100%" stop-color="#fafafa"/>
+        </linearGradient>
+        <linearGradient id="${id}_bl" x1="4" y1="90" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#fafafa"/>
+          <stop offset="60%" stop-color="#d4d4d8"/>
+          <stop offset="100%" stop-color="#a1a1aa"/>
+        </linearGradient>
+        <linearGradient id="${id}_br" x1="43" y1="52" x2="78" y2="72" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#fafafa"/>
+          <stop offset="50%" stop-color="#e4e4e7"/>
+          <stop offset="100%" stop-color="#a1a1aa"/>
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="${size}" height="${size}" rx="${rx}" fill="#000000" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1"/>
+      <g transform="translate(${pad.toFixed(2)}, ${pad.toFixed(2)}) scale(${s.toFixed(4)})">
+        <path d="M96 10L57.2 48.3L50.1 41.2Z" fill="url(#${id}_tr)"/>
+        <path d="M4 90L42.8 51.7L49.9 58.8Z" fill="url(#${id}_bl)"/>
+        <path d="M50.1 41.2L57.2 48.3L48.6 48.3Z" fill="#09090b" fill-opacity="0.42"/>
+        <path d="M49.9 58.8L42.8 51.7L51.4 51.7Z" fill="#09090b" fill-opacity="0.34"/>
+        <path d="M21.8 27.6H36.4L57.2 48.3H42.6Z" fill="url(#${id}_tl)"/>
+        <path d="M42.8 51.7H57.4L78.2 72.4H63.6Z" fill="url(#${id}_br)"/>
       </g>
     </g>`;
 }

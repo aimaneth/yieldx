@@ -59,7 +59,7 @@ export function Header({
           />
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cta text-ctaFg">
-              <YieldXLogo className="h-4 w-4" />
+              <YieldXLogo className="h-5 w-5" />
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-[15px] font-semibold tracking-tight text-fg">YieldX</span>
