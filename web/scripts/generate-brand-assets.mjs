@@ -7,6 +7,7 @@ const webRoot = path.resolve(__dirname, "..");
 const srcPath = path.join(webRoot, "public", "images", "elysium-mythology.jpg");
 const iconSvgPath = path.join(webRoot, "public", "icons", "icon.svg");
 const bannerOutPath = path.join(webRoot, "public", "banner.png");
+const xBannerOutPath = path.join(webRoot, "public", "x-banner.png");
 const ogOutPath = path.join(webRoot, "public", "og-image.png");
 const icon192Path = path.join(webRoot, "public", "icons", "icon-192.png");
 const icon512Path = path.join(webRoot, "public", "icons", "icon-512.png");
@@ -204,6 +205,58 @@ async function generateBanner() {
   console.log(`BANNER_GENERATED: ${bannerOutPath} (${OUT_W}x${OUT_H})`);
 }
 
+async function generateXBanner() {
+  const OUT_W = 1500;
+  const OUT_H = 500;
+  const dithered = await buildColoredDitherBuffer({
+    cols: Math.ceil(OUT_W / 3), // 500
+    rows: Math.ceil(OUT_H / 3), // 167
+    outW: OUT_W,
+    outH: OUT_H,
+    position: "center",
+    sat: 1.32,
+    gain: 1.08,
+    baseDensity: 0.44,
+  });
+
+  // Asymmetric left-to-right editorial fade; bottom-left (y = 320..500) kept clear for X avatar safe zone
+  const overlaySvg = `
+  <svg width="${OUT_W}" height="${OUT_H}" viewBox="0 0 ${OUT_W} ${OUT_H}" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="xLeftFade" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#09090b" stop-opacity="0.95"/>
+        <stop offset="26%" stop-color="#09090b" stop-opacity="0.82"/>
+        <stop offset="46%" stop-color="#09090b" stop-opacity="0.36"/>
+        <stop offset="62%" stop-color="#09090b" stop-opacity="0"/>
+        <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="xTopBottom" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#09090b" stop-opacity="0.20"/>
+        <stop offset="20%" stop-color="#09090b" stop-opacity="0"/>
+        <stop offset="76%" stop-color="#09090b" stop-opacity="0"/>
+        <stop offset="100%" stop-color="#09090b" stop-opacity="0.38"/>
+      </linearGradient>
+    </defs>
+
+    <rect width="${OUT_W}" height="${OUT_H}" fill="url(#xLeftFade)"/>
+    <rect width="${OUT_W}" height="${OUT_H}" fill="url(#xTopBottom)"/>
+
+    ${yxIconSvg(96, 86, 68, 17)}
+    <text x="186" y="138" fill="#fafafa" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="56" font-weight="700" letter-spacing="-1.4">YieldX</text>
+
+    <text x="96" y="216" fill="#f4f4f5" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="30" font-weight="600" letter-spacing="-0.6">24/7 Delta Neutral Basis Vaults.</text>
+    <text x="96" y="256" fill="#a1a1aa" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="24" font-weight="500" letter-spacing="-0.4">Zero Price Risk on Elysium.</text>
+    <text x="96" y="304" fill="#a1a1aa" fill-opacity="0.88" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" font-weight="600" letter-spacing="2.6">YXUSD  ·  CROSS VENUE ARB  ·  EL1READ  ·  COINGECKO</text>
+  </svg>`;
+
+  await sharp(dithered)
+    .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
+    .png({ compressionLevel: 9 })
+    .toFile(xBannerOutPath);
+
+  console.log(`X_BANNER_GENERATED: ${xBannerOutPath} (${OUT_W}x${OUT_H})`);
+}
+
 async function generateOg() {
   const OUT_W = 1200;
   const OUT_H = 630;
@@ -263,7 +316,7 @@ async function generateIcons() {
 }
 
 async function main() {
-  await Promise.all([generateBanner(), generateOg(), generateIcons()]);
+  await Promise.all([generateBanner(), generateXBanner(), generateOg(), generateIcons()]);
 }
 
 main().catch((err) => {
