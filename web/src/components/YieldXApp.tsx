@@ -47,6 +47,13 @@ export function YieldXApp() {
 
   const [portfolio, setPortfolio] = useState<PortfolioState>({ positions: {}, activities: [] });
 
+  const switchTab = useCallback((next: TabId) => {
+    setTab(next);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
+  }, []);
+
   const pushToast = useCallback((message: string, tone: ToastItem["tone"] = "info") => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
@@ -251,7 +258,7 @@ export function YieldXApp() {
             {tabs.map((t) => (
               <button
                 key={t.id}
-                onClick={() => setTab(t.id)}
+                onClick={() => switchTab(t.id)}
                 className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition ${
                   tab === t.id
                     ? "bg-cta text-ctaFg"
@@ -339,11 +346,11 @@ export function YieldXApp() {
                   data={data}
                   onSelectMarket={(m) => {
                     setSelectedCoin(m.coin);
-                    setTab("vault");
+                    switchTab("vault");
                   }}
                   onSelectArb={(arb) => {
                     setSelectedCoin(arb.id);
-                    setTab("vault");
+                    switchTab("vault");
                   }}
                 />
               )}
@@ -353,7 +360,7 @@ export function YieldXApp() {
                   portfolio={portfolio}
                   onManageVault={(coin) => {
                     setSelectedCoin(coin);
-                    setTab("vault");
+                    switchTab("vault");
                   }}
                   onClearPortfolio={clearPortfolio}
                 />
@@ -384,7 +391,7 @@ export function YieldXApp() {
             return (
               <button
                 key={t.id}
-                onClick={() => setTab(t.id)}
+                onClick={() => switchTab(t.id)}
                 className={`relative flex flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium transition ${
                   active ? "text-fg" : "text-fgMuted"
                 }`}
@@ -418,7 +425,7 @@ export function YieldXApp() {
           onToggleWatchlist={toggleWatchlist}
           onSelectVault={(coin) => {
             setSelectedCoin(coin);
-            setTab("vault");
+            switchTab("vault");
           }}
         />
       )}

@@ -17,6 +17,7 @@ interface MetaVaultViewProps {
   isStarred?: boolean;
   onToggleStar?: () => void;
   onSelectSleeve: (coin: string) => void;
+  mobileCtaSlot?: React.ReactNode;
 }
 
 type MetaSubTab = "allocation" | "rotation" | "caps";
@@ -117,6 +118,7 @@ export function MetaVaultView({
   isStarred = false,
   onToggleStar,
   onSelectSleeve,
+  mobileCtaSlot,
 }: MetaVaultViewProps) {
   const [subTab, setSubTab] = useState<MetaSubTab>("allocation");
   const [hoveredCoin, setHoveredCoin] = useState<string | null>(null);
@@ -275,6 +277,7 @@ export function MetaVaultView({
             </div>
           </div>
         </div>
+        {mobileCtaSlot && <div className="mt-5 lg:hidden">{mobileCtaSlot}</div>}
       </div>
 
       {/* Module 2: Sub-Tabbed Detail Card */}

@@ -147,7 +147,11 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
   const endIdx = Math.min(startIdx + pageSize, filtered.length);
   const pageNumbers = buildPageNumbers(safePage, totalPages);
 
-  const topApr = markets.reduce((m, x) => Math.max(m, x.fundingAprPct), 0);
+  const liquidMarkets = markets.filter((x) => x.openInterestUsd >= 10_000_000);
+  const topApr = (liquidMarkets.length > 0 ? liquidMarkets : markets).reduce(
+    (m, x) => Math.max(m, x.fundingAprPct),
+    0
+  );
   const totalOi = markets.reduce((acc, x) => acc + x.openInterestUsd, 0);
   const hurdleBps = data.regime.minBasisHurdleBps + Math.round(cg.realizedVol1hBps / 10);
 
@@ -163,58 +167,99 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
   }
 
   return (
-    <div className="space-y-4">
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
-          <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
-            Top Funding APR
+    <div className="space-y-3 sm:space-y-4">
+      {/* Compact Horizontal KPI Strip on Mobile (keeps 6-7 rows visible above bottom nav) */}
+      <div className="scroll-fade-r -mx-1 flex gap-2 overflow-x-auto no-scrollbar px-1 pr-6 md:hidden">
+        <div className="shrink-0 rounded-xl bg-surface px-3.5 py-2.5">
+          <div className="text-[9px] font-medium uppercase tracking-wider text-fgMuted">
+            Top Liquid APR
           </div>
           <div
-            className={`mt-1.5 font-mono text-lg font-medium tracking-tight tabular-nums sm:mt-2.5 sm:text-3xl ${
+            className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
               topApr > 0 ? "text-success" : "text-fg"
             }`}
           >
             {topApr > 0 ? "+" : ""}
             {topApr.toFixed(2)}%
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
-            Annualized live rate
+        </div>
+        <div className="shrink-0 rounded-xl bg-surface px-3.5 py-2.5">
+          <div className="text-[9px] font-medium uppercase tracking-wider text-fgMuted">
+            Elysium Liq
+          </div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-fg tabular-nums">
+            {fmtCompactUsd(cg.totalLiquidityUsd)}
+          </div>
+        </div>
+        <div className="shrink-0 rounded-xl bg-surface px-3.5 py-2.5">
+          <div className="text-[9px] font-medium uppercase tracking-wider text-fgMuted">
+            Total OI
+          </div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-fg tabular-nums">
+            {fmtCompactUsd(totalOi)}
+          </div>
+        </div>
+        <div className="shrink-0 rounded-xl bg-surface px-3.5 py-2.5">
+          <div className="text-[9px] font-medium uppercase tracking-wider text-fgMuted">
+            Basis Hurdle
+          </div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-fg tabular-nums">
+            {hurdleBps} bps
+          </div>
+        </div>
+      </div>
+
+      {/* Full KPI Grid on Tablet & Desktop */}
+      <div className="hidden grid-cols-2 gap-4 md:grid lg:grid-cols-4">
+        <div className="rounded-2xl bg-surface p-6">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
+            Top Liquid APR
+          </div>
+          <div
+            className={`mt-2.5 font-mono text-3xl font-medium tracking-tight tabular-nums ${
+              topApr > 0 ? "text-success" : "text-fg"
+            }`}
+          >
+            {topApr > 0 ? "+" : ""}
+            {topApr.toFixed(2)}%
+          </div>
+          <p className="mt-1 truncate text-xs text-fgMuted">
+            OI ≥ $10M · annualized
           </p>
         </div>
 
-        <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
-          <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
+        <div className="rounded-2xl bg-surface p-6">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
             Elysium Liquidity
           </div>
-          <div className="mt-1.5 font-mono text-lg font-medium tracking-tight text-fg tabular-nums sm:mt-2.5 sm:text-3xl">
+          <div className="mt-2.5 font-mono text-3xl font-medium tracking-tight text-fg tabular-nums">
             {fmtCompactUsd(cg.totalLiquidityUsd)}
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
+          <p className="mt-1 truncate text-xs text-fgMuted">
             {cg.pools.length} pools · {cg.dexes.length} DEXs
           </p>
         </div>
 
-        <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
-          <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
+        <div className="rounded-2xl bg-surface p-6">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
             Total Market OI
           </div>
-          <div className="mt-1.5 font-mono text-lg font-medium tracking-tight text-fg tabular-nums sm:mt-2.5 sm:text-3xl">
+          <div className="mt-2.5 font-mono text-3xl font-medium tracking-tight text-fg tabular-nums">
             {fmtCompactUsd(totalOi)}
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
+          <p className="mt-1 truncate text-xs text-fgMuted">
             {markets.length} active markets
           </p>
         </div>
 
-        <div className="rounded-2xl bg-surface p-3.5 sm:p-6">
-          <div className="text-[10px] font-medium uppercase tracking-wider text-fgMuted sm:text-[11px]">
+        <div className="rounded-2xl bg-surface p-6">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-fgMuted">
             Basis Hurdle
           </div>
-          <div className="mt-1.5 font-mono text-lg font-medium tracking-tight text-fg tabular-nums sm:mt-2.5 sm:text-3xl">
-            {hurdleBps} <span className="text-xs text-fgMuted sm:text-base">bps</span>
+          <div className="mt-2.5 font-mono text-3xl font-medium tracking-tight text-fg tabular-nums">
+            {hurdleBps} <span className="text-base text-fgMuted">bps</span>
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-fgMuted sm:mt-1 sm:text-xs">
+          <p className="mt-1 truncate text-xs text-fgMuted">
             {data.regime.label}
           </p>
         </div>
@@ -480,7 +525,7 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
           <div
             role="tablist"
             aria-label="Market categories"
-            className="flex gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1"
+            className="scroll-fade-r flex gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1 pr-6"
           >
             <button
               type="button"
@@ -523,7 +568,7 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-inset px-3 py-2 sm:w-auto sm:max-w-xs sm:flex-1">
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-inset px-3 py-1.5 sm:max-w-xs sm:py-2">
               <Search className="h-3.5 w-3.5 shrink-0 text-fgMuted" />
               <input
                 type="text"
@@ -532,7 +577,7 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
                   setQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search symbol or venue..."
+                placeholder="Search..."
                 className="min-w-0 flex-1 bg-transparent text-xs text-fg placeholder:text-fgMuted outline-none"
               />
               {query && (
@@ -550,7 +595,7 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
               )}
             </div>
 
-            <div className="flex items-center gap-1 rounded-xl bg-inset p-1">
+            <div className="flex shrink-0 items-center gap-0.5 rounded-xl bg-inset p-1 sm:gap-1">
               {(
                 [
                   ["oi", "OI"],
@@ -566,7 +611,7 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
                     setSortBy(k);
                     setPage(1);
                   }}
-                  className={`rounded-lg px-2.5 py-1 text-[10px] font-medium transition ${
+                  className={`rounded-lg px-2 py-1 text-[10px] font-medium transition sm:px-2.5 ${
                     sortBy === k ? "bg-surface text-fg" : "text-fgMuted hover:text-fg"
                   }`}
                 >

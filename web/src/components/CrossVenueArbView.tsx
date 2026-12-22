@@ -14,6 +14,7 @@ interface CrossVenueArbViewProps {
   proMode?: boolean;
   isStarred?: boolean;
   onToggleStar?: () => void;
+  mobileCtaSlot?: React.ReactNode;
 }
 
 type ArbSubTab = "legs" | "how" | "depth";
@@ -75,6 +76,7 @@ export function CrossVenueArbView({
   proMode = false,
   isStarred = false,
   onToggleStar,
+  mobileCtaSlot,
 }: CrossVenueArbViewProps) {
   const [subTab, setSubTab] = useState<ArbSubTab>("legs");
   const [movePct, setMovePct] = useState(15);
@@ -241,6 +243,7 @@ export function CrossVenueArbView({
             </div>
           </div>
         </div>
+        {mobileCtaSlot && <div className="mt-5 lg:hidden">{mobileCtaSlot}</div>}
       </div>
 
       {/* Module 2: Sub-Tabbed Detail Card */}

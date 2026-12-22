@@ -154,6 +154,7 @@ export function VaultTab({
   const [btLoading, setBtLoading] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [liveL2, setLiveL2] = useState<L2Metrics | null>(null);
+  const [showFloatingBar, setShowFloatingBar] = useState(false);
   const [pickerCategory, setPickerCategory] = useState<"featured" | "arb" | "saved" | MarketCategory>(
     selectedCoin.startsWith("arb:") ? "arb" : "featured"
   );
@@ -192,6 +193,14 @@ export function VaultTab({
       document.body.style.overflow = prev;
     };
   }, [mobileSheetOpen]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onScroll = () => setShowFloatingBar(window.scrollY > 260);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     if (isMetaMode || activeArb) {
@@ -867,7 +876,7 @@ export function VaultTab({
     <div className="min-w-0 max-w-full space-y-4">
       {/* Category Pills + Quick Search above Horizontal Vault Picker */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 max-w-full gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <div className="scroll-fade-r flex min-w-0 max-w-full gap-1.5 overflow-x-auto no-scrollbar pb-0.5 pr-6">
           <button
             type="button"
             onClick={() => setPickerCategory("featured")}
@@ -1005,7 +1014,7 @@ export function VaultTab({
       </div>
 
       {/* Spacious Horizontal Vault Picker */}
-      <div className="flex max-w-full gap-2 overflow-x-auto snap-x no-scrollbar pb-1">
+      <div className="scroll-fade-r flex max-w-full gap-2 overflow-x-auto snap-x no-scrollbar pb-1 pr-6">
         {pickerCategory === "featured" && !pickerQuery && (
           <button
             onClick={() => {
@@ -1169,6 +1178,42 @@ export function VaultTab({
       </div>
 
       {/* Calm 2-Column Morpho Layout: Just 2 Focused Modules Left + 1 Sticky Card Right */}
+      {(() => {
+        const MobileHeroCta = (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActionMode("DEPOSIT");
+                setMobileSheetOpen(true);
+              }}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-cta py-3 text-xs font-semibold text-ctaFg transition active:scale-[0.99]"
+            >
+              <span>
+                {isMetaMode
+                  ? "Deposit into yxUSD"
+                  : activeArb
+                    ? `Open ${activeArb.canonicalSymbol} Arb`
+                    : `Deposit ${selectedMarket.symbol}`}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            {userShares > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActionMode("WITHDRAW");
+                  setMobileSheetOpen(true);
+                }}
+                className="rounded-xl bg-inset px-4 py-3 text-xs font-medium text-fg transition hover:bg-elevated"
+              >
+                Withdraw
+              </button>
+            )}
+          </div>
+        );
+
+        return (
       <div className="grid min-w-0 items-start gap-4 sm:gap-5 lg:grid-cols-12">
         {isMetaMode ? (
           <div className="min-w-0 lg:col-span-8">
@@ -1179,6 +1224,7 @@ export function VaultTab({
               proMode={proMode}
               isStarred={watchSet.has("yxUSD")}
               onToggleStar={onToggleWatchlist ? () => onToggleWatchlist("yxUSD") : undefined}
+              mobileCtaSlot={MobileHeroCta}
               onSelectSleeve={(coin) => {
                 setPickerCategory("featured");
                 onSelectTicker(coin);
@@ -1194,6 +1240,7 @@ export function VaultTab({
               proMode={proMode}
               isStarred={watchSet.has(activeArb.id)}
               onToggleStar={onToggleWatchlist ? () => onToggleWatchlist(activeArb.id) : undefined}
+              mobileCtaSlot={MobileHeroCta}
             />
           </div>
         ) : (
@@ -1355,6 +1402,7 @@ export function VaultTab({
                 </div>
               </div>
             </div>
+            <div className="mt-5 lg:hidden">{MobileHeroCta}</div>
           </div>
 
           {/* Module 2: Unified Sub-Tabbed Detail Card (Performance | How It Hedges | Live Depth) */}
@@ -1561,9 +1609,17 @@ export function VaultTab({
           <div className="rounded-2xl bg-surface p-6">{ActionCardContent}</div>
         </div>
       </div>
+        );
+      })()}
 
-      {/* Mobile Sticky Action Bar (safe-area aware above bottom nav on phones, docked on tablet) */}
-      <div className="fixed inset-x-0 bottom-[calc(68px+max(0.75rem,env(safe-area-inset-bottom))+8px)] z-30 px-4 md:bottom-4 lg:hidden">
+      {/* Mobile Sticky Action Bar (appears after scrolling past the inline Hero CTA) */}
+      <div
+        className={`fixed inset-x-0 bottom-[calc(68px+max(0.75rem,env(safe-area-inset-bottom))+8px)] z-30 px-4 transition-all duration-200 md:bottom-4 lg:hidden ${
+          showFloatingBar
+            ? "translate-y-0 opacity-100"
+            : "pointer-events-none translate-y-4 opacity-0"
+        }`}
+      >
         <div className="mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-elevated p-3 shadow-2xl">
           <div className="pl-1">
             <div className="text-[10px] uppercase tracking-wider text-fgMuted">
@@ -1617,6 +1673,7 @@ export function VaultTab({
               </div>
               <button
                 onClick={() => setMobileSheetOpen(false)}
+                aria-label="Close deposit sheet"
                 className="rounded-xl bg-inset p-2 text-fgSecondary"
               >
                 <X className="h-4 w-4" />
