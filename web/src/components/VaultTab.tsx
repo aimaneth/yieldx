@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Coins, Lock, Search, ShieldCheck, Star, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Coins, ExternalLink, Star, X } from "lucide-react";
+import { ELYSIUM_TESTNET } from "@/lib/elysium";
 import {
   CATEGORY_SHORT_LABEL,
-  MARKET_CATEGORIES,
   type Hip3Market,
   type L2Metrics,
-  type MarketCategory,
 } from "@/lib/hyperliquid";
 import {
   executeOnChainDeposit,
@@ -15,6 +14,7 @@ import {
   isOnChainVaultConfigured,
   mintTestnetUsdc,
   readOnChainVaultBalances,
+  VAULT_ADDRESS,
 } from "@/lib/onchain";
 import type { ActivityItem, VaultPosition } from "@/lib/portfolio";
 import type { SimulationResult } from "@/lib/vaultEngine";
@@ -45,6 +45,7 @@ interface VaultTabProps {
   watchlist?: string[];
   onToggleWatchlist?: (id: string) => void;
   onOpenSearch?: () => void;
+  onBrowseAll?: () => void;
   onToast?: (message: string, tone?: "success" | "info" | "danger") => void;
 }
 
@@ -141,6 +142,7 @@ export function VaultTab({
   watchlist = [],
   onToggleWatchlist,
   onOpenSearch,
+  onBrowseAll,
   onToast,
 }: VaultTabProps) {
   const { account, isVerified, isWatchOnly, getProvider, openModal: openWalletModal } = useWallet();
@@ -155,10 +157,6 @@ export function VaultTab({
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [liveL2, setLiveL2] = useState<L2Metrics | null>(null);
   const [showFloatingBar, setShowFloatingBar] = useState(false);
-  const [pickerCategory, setPickerCategory] = useState<"featured" | "arb" | "saved" | MarketCategory>(
-    selectedCoin.startsWith("arb:") ? "arb" : "featured"
-  );
-  const [pickerQuery, setPickerQuery] = useState("");
   const watchSet = useMemo(() => new Set(watchlist), [watchlist]);
 
   const isMetaMode = selectedCoin === "yxUSD";
@@ -166,12 +164,6 @@ export function VaultTab({
     ? (data.crossVenueArbs.find((a) => a.id === selectedCoin) ?? data.crossVenueArbs[0] ?? null)
     : null;
   const strategyKind = isMetaMode ? "meta" : activeArb ? "arb" : "basis";
-
-  useEffect(() => {
-    if (selectedCoin.startsWith("arb:")) {
-      setPickerCategory("arb");
-    }
-  }, [selectedCoin]);
 
   const onChainReady = isOnChainVaultConfigured();
   const [chainBal, setChainBal] = useState<{ usdc: number; shares: number } | null>(null);
@@ -255,88 +247,6 @@ export function VaultTab({
   }, [isMetaMode, activeArb, selectedMarket.coin, selectedMarket.l2]);
 
   const activeL2 = selectedMarket.l2 ?? liveL2;
-
-  const pickerArbs = useMemo(() => {
-    const q = pickerQuery.trim().toLowerCase();
-    const list = data.crossVenueArbs.filter((a) => {
-      if (!q) return true;
-      return (
-        a.canonicalSymbol.toLowerCase().includes(q) ||
-        a.longLeg.coin.toLowerCase().includes(q) ||
-        a.shortLeg.coin.toLowerCase().includes(q) ||
-        a.longLeg.dex.toLowerCase().includes(q) ||
-        a.shortLeg.dex.toLowerCase().includes(q)
-      );
-    });
-    return list.slice(0, 24);
-  }, [data.crossVenueArbs, pickerQuery]);
-
-  const pickerMarkets = useMemo(() => {
-    const q = pickerQuery.trim().toLowerCase();
-    const list = data.hyperliquid.markets.filter((m) => {
-      if (q) {
-        return (
-          m.symbol.toLowerCase().includes(q) ||
-          m.coin.toLowerCase().includes(q) ||
-          m.dex.toLowerCase().includes(q)
-        );
-      }
-      if (pickerCategory === "featured") return Boolean(m.featured);
-      if (pickerCategory === "arb" || pickerCategory === "saved") return false;
-      return m.category === pickerCategory;
-    });
-    const top = list.slice(0, 24);
-    if (
-      !isMetaMode &&
-      !activeArb &&
-      pickerCategory !== "arb" &&
-      pickerCategory !== "saved" &&
-      !top.some((m) => m.coin === selectedMarket.coin)
-    ) {
-      return [selectedMarket, ...top];
-    }
-    return top;
-  }, [data.hyperliquid.markets, pickerCategory, pickerQuery, isMetaMode, activeArb, selectedMarket]);
-
-  const savedPickerItems = useMemo(() => {
-    if (pickerCategory !== "saved") return [];
-    return watchlist
-      .map((id) => {
-        if (id === "yxUSD") {
-          return {
-            id: "yxUSD",
-            title: "yxUSD",
-            tag: "AUTO",
-            apr: data.yxUsd.blendedAprPct,
-            logoUrl: "",
-            useBrandIcon: true,
-          };
-        }
-        if (id.startsWith("arb:")) {
-          const arb = data.crossVenueArbs.find((a) => a.id === id);
-          if (!arb) return null;
-          return {
-            id: arb.id,
-            title: arb.canonicalSymbol,
-            tag: `${arb.longLeg.dex}↔${arb.shortLeg.dex}`,
-            apr: arb.netSpreadAprPct,
-            logoUrl: arb.logoUrl,
-            useBrandIcon: false,
-          };
-        }
-        const m = data.hyperliquid.markets.find((x) => x.coin === id);
-        if (!m) return null;
-        return {
-          id: m.coin,
-          title: m.symbol,
-          tag: undefined,
-          apr: m.fundingAprPct,
-          logoUrl: m.logoUrl,
-          useBrandIcon: false,
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [pickerCategory, watchlist, data]);
 
   const activeCoinKey = isMetaMode ? "yxUSD" : activeArb ? activeArb.id : selectedMarket.coin;
   const activeSymbol = isMetaMode ? "yxUSD" : activeArb ? activeArb.canonicalSymbol : selectedMarket.symbol;
@@ -660,20 +570,27 @@ export function VaultTab({
   }
 
   const ActionCardContent = (
-    <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-inset p-1">
+    <div className="space-y-3">
+      {/* Morpho Mode Tabs */}
+      <div className="inline-flex gap-1">
         <button
+          type="button"
           onClick={() => setActionMode("DEPOSIT")}
-          className={`rounded-lg py-2.5 text-xs font-medium transition ${
-            actionMode === "DEPOSIT" ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
+          className={`rounded-lg px-3.5 py-2 text-xs font-medium transition ${
+            actionMode === "DEPOSIT"
+              ? "bg-surface text-fg"
+              : "text-fgMuted hover:text-fg"
           }`}
         >
           Deposit
         </button>
         <button
+          type="button"
           onClick={() => setActionMode("WITHDRAW")}
-          className={`rounded-lg py-2.5 text-xs font-medium transition ${
-            actionMode === "WITHDRAW" ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
+          className={`rounded-lg px-3.5 py-2 text-xs font-medium transition ${
+            actionMode === "WITHDRAW"
+              ? "bg-surface text-fg"
+              : "text-fgMuted hover:text-fg"
           }`}
         >
           Withdraw
@@ -682,117 +599,92 @@ export function VaultTab({
 
       {actionMode === "DEPOSIT" ? (
         <>
-          <div className="rounded-xl bg-inset p-4">
+          {/* Card 1: Clean Amount Input */}
+          <div className="rounded-2xl bg-surface p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-fgMuted">Amount</span>
-              <div className="flex gap-1">
-                {[10_000, 50_000, 100_000, 250_000].map((v) => (
-                  <button
-                    key={v}
-                    onClick={() => onDepositChange(v)}
-                    className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] transition ${
-                      depositUsd === v
-                        ? "bg-cta text-ctaFg"
-                        : "bg-elevated text-fgSecondary hover:text-fg"
-                    }`}
-                  >
-                    {fmtCompactUsd(v)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="mt-3 flex items-center gap-3">
-              <input
-                type="number"
-                min={100}
-                step={1000}
-                value={depositUsd}
-                onChange={(e) => onDepositChange(Math.max(0, Number(e.target.value)))}
-                className="min-w-0 flex-1 bg-transparent font-mono text-2xl font-medium text-fg outline-none tabular-nums"
-              />
-              <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-xs font-medium text-fg">
+              <span className="text-xs font-medium text-fgSecondary">Deposit Amount</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-inset px-2.5 py-1 text-xs font-medium text-fg">
                 <TokenAvatar src={data.coingecko.tokenLogos?.usdc} symbol="USDC" size={18} />
-                USDC
+                <span>USDC</span>
               </span>
             </div>
-            {onChainReady && chainBal && (
-              <div className="mt-2.5 flex items-center justify-between text-[11px] text-fgMuted">
-                <span className="font-mono">
-                  Testnet USDC: <strong className="text-fg">{chainBal.usdc.toLocaleString()}</strong>
-                </span>
-                <button
-                  onClick={handleFaucetUsdc}
-                  disabled={minting}
-                  className="inline-flex items-center gap-1 font-medium text-fg hover:underline disabled:opacity-50"
-                >
-                  <Coins className="h-3 w-3" />
-                  {minting ? "Minting…" : "Get 50K Test USDC"}
-                </button>
+            <input
+              type="number"
+              min={0}
+              step={1000}
+              placeholder="0.00"
+              value={depositUsd || ""}
+              onChange={(e) => onDepositChange(Math.max(0, Number(e.target.value)))}
+              className="mt-3 w-full bg-transparent font-mono text-3xl font-medium text-fg placeholder:text-fgMuted/50 outline-none tabular-nums"
+            />
+            <div className="mt-3 flex items-center justify-between gap-2 text-xs text-fgMuted">
+              <span className="font-mono tabular-nums">{fmtUsd(depositUsd)}</span>
+              <div className="flex items-center gap-2">
+                {onChainReady && chainBal ? (
+                  <>
+                    <span className="font-mono text-[11px] tabular-nums">
+                      {chainBal.usdc.toLocaleString()} USDC
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onDepositChange(Math.max(100, Math.floor(chainBal.usdc)))}
+                      className="rounded-md bg-elevated px-2 py-0.5 font-mono text-[10px] font-medium text-fgSecondary transition hover:text-fg"
+                    >
+                      MAX
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onDepositChange(Math.min(100_000, safeLegCapUsd * 2))}
+                    className="rounded-md bg-elevated px-2 py-0.5 font-mono text-[10px] font-medium text-fgSecondary transition hover:text-fg"
+                  >
+                    MAX
+                  </button>
+                )}
               </div>
+            </div>
+            {onChainReady && chainBal && chainBal.usdc === 0 && (
+              <button
+                type="button"
+                onClick={handleFaucetUsdc}
+                disabled={minting}
+                className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-medium text-fgSecondary transition hover:text-fg disabled:opacity-50"
+              >
+                <Coins className="h-3 w-3" />
+                {minting ? "Minting testnet USDC…" : "Get 50,000 Testnet USDC"}
+              </button>
             )}
           </div>
 
-          {/* Interactive Yield Horizon Calculator */}
-          <div className="rounded-xl bg-inset p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-fgMuted">Est. Earnings</span>
-              <div className="inline-flex gap-0.5 rounded-lg bg-surface p-0.5">
-                {(["1M", "3M", "6M", "1Y"] as YieldHorizon[]).map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    onClick={() => setHorizon(h)}
-                    className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-medium transition ${
-                      horizon === h ? "bg-cta text-ctaFg" : "text-fgMuted hover:text-fg"
-                    }`}
-                  >
-                    {h}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="mt-2.5 flex items-baseline justify-between gap-2">
-              <span className="font-mono text-lg font-semibold text-success tabular-nums">
-                +{fmtUsd(horizonYieldUsd)}
-              </span>
-              <span className="font-mono text-[11px] text-fgSecondary tabular-nums">
-                +{fmtUsd(dailyYieldUsd, 2)}/day
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-[10px] text-fgMuted">
-              <span>
-                {spreadVsTbill > 0.5
-                  ? `+${spreadVsTbill.toFixed(1)}% above 4.2% T-Bill`
-                  : "Delta-neutral · $0 asset price risk"}
-              </span>
-              <span className="font-mono tabular-nums">
-                {displayApr > 0 ? "+" : ""}
-                {displayApr.toFixed(2)}% APR
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-2.5 px-1 text-xs">
+          {/* Card 2: Calm 5-Row Summary */}
+          <div className="space-y-3 rounded-2xl bg-surface p-5 text-xs">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-fgMuted">
-                You receive
+              <span className="text-fgMuted">Network</span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-fg">
+                <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                Elysium 99801
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-fgMuted">
                 <InfoTooltip
-                  title={`Vault Receipt (${shareSymbol})`}
-                  body="Standard ERC-4626 token representing your share of the vault. Its redeemable USDC value grows automatically as hourly funding settles."
+                  align="left"
+                  label="Net APR"
+                  title="Live Delta-Neutral APR"
+                  body="Annualized rate earned from hourly funding payments while asset price risk stays neutralized."
                 />
               </span>
-              <span className="font-mono font-medium text-fg tabular-nums">
-                {depositUsd.toLocaleString()} {shareSymbol}
+              <span className={`font-mono font-medium tabular-nums ${displayApr > 0 ? "text-success" : "text-fg"}`}>
+                {displayApr > 0 ? "+" : ""}
+                {displayApr.toFixed(2)}%
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-fgMuted">Stock price risk</span>
-              <span className="font-mono text-fg">$0 · Hedged</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-fgMuted">
-                Est. break-even
+              <span className="text-fgMuted">
                 <InfoTooltip
+                  align="left"
+                  label="Est. break-even"
                   title="Slippage Break-Even"
                   body="Estimated days of funding required to recover live orderbook entry spread and slippage for your deposit size."
                 />
@@ -802,19 +694,39 @@ export function VaultTab({
                   ? breakEvenDays < 1
                     ? `${(breakEvenDays * 24).toFixed(1)} hrs`
                     : `${breakEvenDays.toFixed(1)} days`
-                  : "—"}{" "}
-                <span className="text-[10px] text-fgMuted">(est. {estEntryBps.toFixed(1)} bps)</span>
+                  : "—"}
               </span>
             </div>
-            {userShares > 0 && (
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-fgMuted">Your balance</span>
-                <span className="font-mono font-medium text-fg tabular-nums">
-                  {userShares.toLocaleString()} {shareSymbol}
-                </span>
-              </div>
-            )}
+            <div className="flex items-center justify-between">
+              <span className="text-fgMuted">Projected monthly</span>
+              <span className="font-mono font-medium text-fg tabular-nums">
+                +{fmtUsd(monthlyYieldUsd)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-fgMuted">Projected yearly</span>
+              <span className="font-mono font-medium text-fg tabular-nums">
+                +{fmtUsd(estAnnualYield)}
+              </span>
+            </div>
           </div>
+
+          {/* Primary CTA */}
+          <button
+            type="button"
+            onClick={() => openReview("DEPOSIT")}
+            disabled={depositUsd <= 0}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cta text-sm font-medium text-ctaFg transition hover:bg-ctaHover disabled:opacity-40"
+          >
+            {!isMetaMode && !activeArb && onChainReady && walletAddress && !isWatchOnly
+              ? "Deposit USDC"
+              : isMetaMode
+                ? "Deposit into yxUSD"
+                : activeArb
+                  ? `Open ${activeArb.canonicalSymbol} Arb`
+                  : "Deposit USDC"}
+            <ArrowRight className="h-4 w-4" />
+          </button>
 
           {smartRoute && (
             <button
@@ -823,93 +735,83 @@ export function VaultTab({
                 onSelectTicker(smartRoute.id);
                 onToast?.(`Switched to ${smartRoute.label} (+${smartRoute.diff.toFixed(1)}% APR)`, "info");
               }}
-              className="flex w-full items-center justify-between gap-2 rounded-xl bg-inset px-3 py-2.5 text-left text-[11px] transition hover:bg-elevated"
+              className="w-full py-1 text-center text-[11px] text-fgMuted transition hover:text-fg"
             >
-              <span className="text-fgSecondary">
-                Smart Route:{" "}
-                <strong className="font-medium text-fg">{smartRoute.label}</strong>{" "}
-                <span className="font-mono text-success tabular-nums">
-                  +{smartRoute.diff.toFixed(1)}% APR
-                </span>
-              </span>
-              <span className="shrink-0 font-medium text-fg">Switch →</span>
+              Smart Route: {smartRoute.label} pays{" "}
+              <span className="font-mono text-success">+{smartRoute.diff.toFixed(1)}%</span> more →
             </button>
-          )}
-
-          <button
-            onClick={() => openReview("DEPOSIT")}
-            disabled={depositUsd <= 0}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-medium text-ctaFg transition hover:bg-ctaHover disabled:opacity-40"
-          >
-            {!isMetaMode && !activeArb && onChainReady && walletAddress && !isWatchOnly
-              ? "Deposit USDC (99801)"
-              : isMetaMode
-                ? "Deposit into yxUSD"
-                : activeArb
-                  ? `Open ${activeArb.canonicalSymbol} Arb`
-                  : "Preview Deposit"}
-            <ArrowRight className="h-4 w-4" />
-          </button>
-
-          {!onChainReady && (
-            <p className="text-center text-[10px] leading-relaxed text-fgMuted">
-              Live Hyperliquid &amp; CoinGecko data. Run{" "}
-              <code className="font-mono text-fgSecondary">contracts/deploy-testnet.ps1</code> to
-              enable live 99801 transactions.
-            </p>
           )}
         </>
       ) : (
         <>
-          <div className="rounded-xl bg-inset p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-fgMuted">Redeem</span>
-              <div className="flex gap-1">
-                {[0.25, 0.5, 1].map((pct) => (
-                  <button
-                    key={pct}
-                    onClick={() => setWithdrawShares(Math.round(userShares * pct))}
-                    disabled={userShares === 0}
-                    className="rounded-md bg-elevated px-2 py-0.5 font-mono text-[10px] text-fgSecondary transition hover:text-fg disabled:opacity-40"
-                  >
-                    {pct === 1 ? "MAX" : `${pct * 100}%`}
-                  </button>
-                ))}
+          <div className="rounded-2xl bg-surface p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-fgSecondary">Withdraw {shareSymbol}</span>
+              {isMetaMode ? (
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cta text-ctaFg">
+                  <YieldXLogo className="h-3 w-3" />
+                </span>
+              ) : (
+                <TokenAvatar src={activeLogoUrl} symbol={activeSymbol} size={20} />
+              )}
+            </div>
+            <input
+              type="number"
+              min={0}
+              max={userShares}
+              placeholder="0.00"
+              value={withdrawShares || ""}
+              onChange={(e) => setWithdrawShares(Math.max(0, Number(e.target.value)))}
+              className="mt-3 w-full bg-transparent font-mono text-3xl font-medium text-fg placeholder:text-fgMuted/50 outline-none tabular-nums"
+            />
+            <div className="mt-3 flex items-center justify-between gap-2 text-xs text-fgMuted">
+              <span className="font-mono tabular-nums">{fmtUsd(withdrawShares)}</span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] tabular-nums">
+                  {userShares.toLocaleString()} {shareSymbol}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setWithdrawShares(userShares)}
+                  disabled={userShares === 0}
+                  className="rounded-md bg-elevated px-2 py-0.5 font-mono text-[10px] font-medium text-fgSecondary transition hover:text-fg disabled:opacity-40"
+                >
+                  MAX
+                </button>
               </div>
             </div>
-            <div className="mt-3 flex items-center gap-3">
-              <input
-                type="number"
-                min={0}
-                max={userShares}
-                value={withdrawShares}
-                onChange={(e) => setWithdrawShares(Math.max(0, Number(e.target.value)))}
-                className="min-w-0 flex-1 bg-transparent font-mono text-2xl font-medium text-fg outline-none tabular-nums"
-              />
-              <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-xs font-medium text-fg">
-                {isMetaMode ? (
-                  <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-cta text-ctaFg">
-                    <YieldXLogo className="h-2.5 w-2.5" />
-                  </span>
-                ) : (
-                  <TokenAvatar src={activeLogoUrl} symbol={activeSymbol} size={18} />
-                )}
-                {shareSymbol}
+          </div>
+
+          <div className="space-y-3 rounded-2xl bg-surface p-5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-fgMuted">Network</span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-fg">
+                <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                Elysium 99801
               </span>
             </div>
-            <div className="mt-2 text-right font-mono text-[10px] text-fgMuted">
-              Available: {userShares.toLocaleString()} {shareSymbol}
+            <div className="flex items-center justify-between">
+              <span className="text-fgMuted">Net APR</span>
+              <span className="font-mono text-fg tabular-nums">
+                {displayApr > 0 ? "+" : ""}
+                {displayApr.toFixed(2)}%
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-fgMuted">You receive</span>
+              <span className="font-mono font-medium text-fg tabular-nums">
+                {fmtUsd(Math.min(withdrawShares, userShares))} USDC
+              </span>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={() => openReview("WITHDRAW")}
             disabled={userShares === 0 || withdrawShares <= 0}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-medium text-ctaFg transition hover:bg-ctaHover disabled:opacity-40"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-cta text-sm font-medium text-ctaFg transition hover:bg-ctaHover disabled:opacity-40"
           >
-            {onChainReady && walletAddress && !isWatchOnly
-              ? "Withdraw USDC (99801)"
-              : "Withdraw USDC"}
+            Withdraw USDC
           </button>
         </>
       )}
@@ -918,25 +820,16 @@ export function VaultTab({
         <button
           type="button"
           onClick={openWalletModal}
-          className="flex w-full items-center justify-between rounded-xl bg-inset px-3.5 py-2.5 text-left text-[11px] transition hover:bg-elevated"
+          className="flex w-full items-center justify-between rounded-xl px-2 py-1 text-left text-[11px] text-fgMuted transition hover:text-fg"
         >
-          <span className="font-mono text-fgSecondary tabular-nums">
-            99801: <strong className="text-fg">{account.testnet.hype} HYPE</strong> · USDC:{" "}
-            <strong className="text-fg">{account.mainnet.usdc}</strong>
+          <span className="font-mono tabular-nums">
+            {account.testnet.hype} HYPE · {account.mainnet.usdc} USDC
           </span>
-          <span className={`font-medium ${isVerified ? "text-success" : "text-fgMuted"}`}>
+          <span className={isVerified ? "text-success" : ""}>
             {isVerified ? "Verified" : "Account →"}
           </span>
         </button>
       )}
-
-      <div className="flex items-start gap-2 text-[11px] leading-relaxed text-fgMuted">
-        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <span>
-          Non-custodial: trade-only HyperCore API agent can place or cancel orders, never withdraw
-          funds.
-        </span>
-      </div>
     </div>
   );
 
@@ -946,96 +839,40 @@ export function VaultTab({
   const maxD = Math.max(d50, d25, d10, 1);
 
   return (
-    <div className="min-w-0 max-w-full space-y-4">
-      {/* Category Pills + Quick Search above Horizontal Vault Picker */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="scroll-fade-r flex min-w-0 max-w-full gap-1.5 overflow-x-auto no-scrollbar pb-0.5 pr-6">
-          <button
-            type="button"
-            onClick={() => setPickerCategory("featured")}
-            className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
-              pickerCategory === "featured" && !pickerQuery
-                ? "bg-cta text-ctaFg"
-                : "bg-surface text-fgSecondary hover:bg-elevated hover:text-fg"
-            }`}
-          >
-            Featured
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPickerCategory("arb");
-              setPickerQuery("");
-            }}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium transition ${
-              pickerCategory === "arb" && !pickerQuery
-                ? "bg-cta text-ctaFg"
-                : "bg-surface text-fgSecondary hover:bg-elevated hover:text-fg"
-            }`}
-          >
-            <span>Funding Arb</span>
-            <span
-              className={`font-mono text-[10px] ${
-                pickerCategory === "arb" && !pickerQuery ? "opacity-75" : "text-fgMuted"
-              }`}
-            >
-              {data.crossVenueArbs.length}
-            </span>
-          </button>
-          {watchlist.length > 0 && (
+    <div className="min-w-0 max-w-full space-y-6">
+      {/* Minimal Morpho Top Utility Row */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          {onBrowseAll && (
             <button
               type="button"
-              onClick={() => {
-                setPickerCategory("saved");
-                setPickerQuery("");
-              }}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium transition ${
-                pickerCategory === "saved" && !pickerQuery
-                  ? "bg-cta text-ctaFg"
-                  : "bg-surface text-fgSecondary hover:bg-elevated hover:text-fg"
-              }`}
+              onClick={onBrowseAll}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-fgMuted transition hover:bg-surface hover:text-fg"
             >
-              <Star className="h-3 w-3 fill-current" />
-              <span>Saved</span>
-              <span
-                className={`font-mono text-[10px] ${
-                  pickerCategory === "saved" && !pickerQuery ? "opacity-75" : "text-fgMuted"
-                }`}
-              >
-                {watchlist.length}
-              </span>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              All Vaults
             </button>
           )}
-          {MARKET_CATEGORIES.map((c) => {
-            const active = pickerCategory === c.id && !pickerQuery;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => {
-                  setPickerCategory(c.id);
-                  setPickerQuery("");
-                }}
-                className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
-                  active
-                    ? "bg-cta text-ctaFg"
-                    : "bg-surface text-fgSecondary hover:bg-elevated hover:text-fg"
-                }`}
-              >
-                {c.label}
-              </button>
-            );
-          })}
+          {onOpenSearch && (
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1 text-xs font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg"
+            >
+              <span>Switch</span>
+              <ChevronDown className="h-3 w-3 text-fgMuted" />
+            </button>
+          )}
         </div>
 
-        <div className="flex w-full items-center gap-2 sm:w-auto">
+        <div className="flex items-center gap-2">
           {onToggleProMode && (
-            <div className="inline-flex shrink-0 gap-0.5 rounded-full bg-surface p-0.5">
+            <div className="inline-flex gap-0.5 rounded-lg bg-surface p-0.5">
               <button
                 type="button"
                 onClick={() => proMode && onToggleProMode()}
-                className={`rounded-full px-2.5 py-1 text-[10px] font-medium transition ${
-                  !proMode ? "bg-cta text-ctaFg" : "text-fgMuted hover:text-fg"
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                  !proMode ? "bg-elevated text-fg" : "text-fgMuted hover:text-fg"
                 }`}
               >
                 Simple
@@ -1043,214 +880,18 @@ export function VaultTab({
               <button
                 type="button"
                 onClick={() => !proMode && onToggleProMode()}
-                className={`rounded-full px-2.5 py-1 text-[10px] font-medium transition ${
-                  proMode ? "bg-cta text-ctaFg" : "text-fgMuted hover:text-fg"
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                  proMode ? "bg-elevated text-fg" : "text-fgMuted hover:text-fg"
                 }`}
               >
                 Pro
               </button>
             </div>
           )}
-
-          {onOpenSearch && (
-            <button
-              type="button"
-              onClick={onOpenSearch}
-              className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-surface px-3 text-[11px] text-fgMuted transition hover:bg-elevated sm:hidden"
-            >
-              <Search className="h-3 w-3 shrink-0" />
-              <span className="truncate">Search {data.hyperliquid.markets.length} vaults…</span>
-            </button>
-          )}
-
-          <div className={`min-w-0 flex-1 items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 sm:flex sm:w-44 sm:flex-none ${onOpenSearch ? "hidden" : "flex"}`}>
-            <Search className="h-3 w-3 shrink-0 text-fgMuted" />
-            <input
-              type="text"
-              value={pickerQuery}
-              onChange={(e) => setPickerQuery(e.target.value)}
-              placeholder={`Filter ${data.hyperliquid.markets.length}...`}
-              className="min-w-0 flex-1 bg-transparent text-[11px] text-fg placeholder:text-fgMuted outline-none"
-            />
-            {pickerQuery && (
-              <button
-                type="button"
-                onClick={() => setPickerQuery("")}
-                aria-label="Clear search"
-                className="text-fgMuted hover:text-fg"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
         </div>
       </div>
 
-      {/* Spacious Horizontal Vault Picker */}
-      <div className="scroll-fade-r flex max-w-full gap-2 overflow-x-auto snap-x no-scrollbar pb-1 pr-6">
-        {pickerCategory === "featured" && !pickerQuery && (
-          <button
-            onClick={() => {
-              onSelectTicker("yxUSD");
-              setResult(null);
-            }}
-            className={`inline-flex shrink-0 snap-start items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition ${
-              isMetaMode ? "bg-cta text-ctaFg" : "bg-surface text-fg hover:bg-elevated"
-            }`}
-          >
-            <div
-              className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full ${
-                isMetaMode ? "bg-ctaFg/15 text-ctaFg" : "bg-cta text-ctaFg"
-              }`}
-            >
-              <YieldXLogo className="h-3 w-3" />
-            </div>
-            <div className="leading-tight">
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                <span>yxUSD</span>
-                <span
-                  className={`rounded px-1 py-px font-mono text-[8px] font-medium uppercase ${
-                    isMetaMode ? "bg-ctaFg/15 text-ctaFg" : "bg-inset text-fgMuted"
-                  }`}
-                >
-                  Auto
-                </span>
-              </div>
-              <div
-                className={`font-mono text-[10px] tabular-nums ${
-                  isMetaMode ? "opacity-80" : "text-success"
-                }`}
-              >
-                +{data.yxUsd.blendedAprPct.toFixed(1)}%
-              </div>
-            </div>
-          </button>
-        )}
-
-        {pickerCategory === "saved" && !pickerQuery
-          ? savedPickerItems.map((item) => {
-              const active = selectedCoin === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    onSelectTicker(item.id);
-                    setResult(null);
-                  }}
-                  className={`inline-flex shrink-0 snap-start items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition ${
-                    active ? "bg-cta text-ctaFg" : "bg-surface text-fg hover:bg-elevated"
-                  }`}
-                >
-                  {item.useBrandIcon ? (
-                    <div
-                      className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full ${
-                        active ? "bg-ctaFg/15 text-ctaFg" : "bg-cta text-ctaFg"
-                      }`}
-                    >
-                      <YieldXLogo className="h-3 w-3" />
-                    </div>
-                  ) : (
-                    <TokenAvatar src={item.logoUrl} symbol={item.title} size={22} />
-                  )}
-                  <div className="leading-tight">
-                    <div className="flex items-center gap-1 text-xs font-semibold">
-                      <span>{item.title}</span>
-                      {item.tag && (
-                        <span
-                          className={`rounded px-1 py-px font-mono text-[8px] font-medium uppercase ${
-                            active ? "bg-ctaFg/15 text-ctaFg" : "bg-inset text-fgMuted"
-                          }`}
-                        >
-                          {item.tag}
-                        </span>
-                      )}
-                    </div>
-                    <div
-                      className={`font-mono text-[10px] tabular-nums ${
-                        active ? "opacity-80" : item.apr > 0 ? "text-success" : item.apr < 0 ? "text-danger" : "text-fgMuted"
-                      }`}
-                    >
-                      {item.apr > 0 ? "+" : ""}
-                      {item.apr.toFixed(1)}%
-                    </div>
-                  </div>
-                </button>
-              );
-            })
-          : pickerCategory === "arb"
-          ? pickerArbs.map((arb) => {
-              const active = selectedCoin === arb.id;
-              return (
-                <button
-                  key={arb.id}
-                  onClick={() => {
-                    onSelectTicker(arb.id);
-                    setResult(null);
-                  }}
-                  className={`inline-flex shrink-0 snap-start items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition ${
-                    active ? "bg-cta text-ctaFg" : "bg-surface text-fg hover:bg-elevated"
-                  }`}
-                >
-                  <TokenAvatar src={arb.logoUrl} symbol={arb.canonicalSymbol} size={22} />
-                  <div className="leading-tight">
-                    <div className="flex items-center gap-1 text-xs font-semibold">
-                      <span>{arb.canonicalSymbol}</span>
-                      <span
-                        className={`font-mono text-[9px] uppercase ${
-                          active ? "opacity-75" : "text-fgMuted"
-                        }`}
-                      >
-                        {arb.longLeg.dex}↔{arb.shortLeg.dex}
-                      </span>
-                    </div>
-                    <div
-                      className={`font-mono text-[10px] tabular-nums ${
-                        active ? "opacity-80" : arb.netSpreadAprPct > 0 ? "text-success" : "text-fgMuted"
-                      }`}
-                    >
-                      +{arb.netSpreadAprPct.toFixed(1)}%
-                    </div>
-                  </div>
-                </button>
-              );
-            })
-          : pickerMarkets.map((m) => {
-              const active = !isMetaMode && !activeArb && m.coin === selectedMarket.coin;
-              return (
-                <button
-                  key={m.coin}
-                  onClick={() => {
-                    onSelectTicker(m.coin);
-                    setResult(null);
-                  }}
-                  className={`inline-flex shrink-0 snap-start items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition ${
-                    active ? "bg-cta text-ctaFg" : "bg-surface text-fg hover:bg-elevated"
-                  }`}
-                >
-                  <TokenAvatar src={m.logoUrl} symbol={m.symbol} size={22} />
-                  <div className="leading-tight">
-                    <div className="text-xs font-semibold">{m.symbol}</div>
-                    <div
-                      className={`font-mono text-[10px] tabular-nums ${
-                        active
-                          ? "opacity-80"
-                          : m.fundingAprPct > 0
-                            ? "text-success"
-                            : m.fundingAprPct < 0
-                              ? "text-danger"
-                              : "text-fgMuted"
-                      }`}
-                    >
-                      {m.fundingAprPct > 0 ? "+" : ""}
-                      {m.fundingAprPct.toFixed(1)}%
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-      </div>
-
-      {/* Calm 2-Column Morpho Layout: Just 2 Focused Modules Left + 1 Sticky Card Right */}
+      {/* Calm Asymmetric Morpho Layout: Unboxed Hero + Underline Sub-Tabs Left | Unwrapped Sticky Stack Right */}
       {(() => {
         const MobileHeroCta = (
           <div className="flex gap-2">
@@ -1299,7 +940,6 @@ export function VaultTab({
               onToggleStar={onToggleWatchlist ? () => onToggleWatchlist("yxUSD") : undefined}
               mobileCtaSlot={MobileHeroCta}
               onSelectSleeve={(coin) => {
-                setPickerCategory("featured");
                 onSelectTicker(coin);
                 setResult(null);
               }}
@@ -1317,89 +957,88 @@ export function VaultTab({
             />
           </div>
         ) : (
-        <div className="min-w-0 space-y-4 lg:col-span-8">
-          {/* Module 1: Hero Vault Summary */}
-          <div className="rounded-2xl bg-surface p-4 sm:p-7">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <TokenAvatar src={selectedMarket.logoUrl} symbol={selectedMarket.symbol} size={42} />
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-semibold tracking-tight text-fg sm:text-xl">
-                      {selectedMarket.symbol} Basis Vault
-                    </h2>
-                    {onToggleWatchlist && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleWatchlist(selectedMarket.coin)}
-                        aria-label={
-                          watchSet.has(selectedMarket.coin)
-                            ? `Remove ${selectedMarket.symbol} from watchlist`
-                            : `Save ${selectedMarket.symbol} to watchlist`
-                        }
-                        className={`rounded-lg p-1 transition hover:bg-inset ${
-                          watchSet.has(selectedMarket.coin)
-                            ? "text-fg"
-                            : "text-fgMuted hover:text-fg"
-                        }`}
-                      >
-                        <Star
-                          className={`h-4 w-4 ${watchSet.has(selectedMarket.coin) ? "fill-current" : ""}`}
-                        />
-                      </button>
-                    )}
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium ${
-                        selectedMarket.mainnetReady ? "text-success" : "bg-inset text-fgSecondary"
-                      }`}
-                      style={
-                        selectedMarket.mainnetReady
-                          ? { backgroundColor: "var(--success-bg)" }
-                          : undefined
-                      }
-                    >
-                      {selectedMarket.mainnetReady
-                        ? "Mainnet Ready · WHYPE"
-                        : `${CATEGORY_SHORT_LABEL[selectedMarket.category]} · ${selectedMarket.dex}`}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-fgMuted">
-                    Delta-neutral {selectedMarket.symbol} funding yield · {data.regime.label}
-                  </p>
-                </div>
+        <div className="min-w-0 space-y-6 lg:col-span-8">
+          {/* Unboxed Morpho-style Vault Hero */}
+          <div className="space-y-5">
+            <div className="min-w-0 space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <TokenAvatar src={selectedMarket.logoUrl} symbol={selectedMarket.symbol} size={40} />
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-[40px] sm:leading-none">
+                  <span className="text-fg">{selectedMarket.symbol}</span>{" "}
+                  <span className="text-fgMuted">Basis Vault</span>
+                </h1>
+                {onToggleWatchlist && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleWatchlist(selectedMarket.coin)}
+                    aria-label={
+                      watchSet.has(selectedMarket.coin)
+                        ? `Remove ${selectedMarket.symbol} from watchlist`
+                        : `Save ${selectedMarket.symbol} to watchlist`
+                    }
+                    className={`rounded-lg p-1.5 transition hover:bg-surface ${
+                      watchSet.has(selectedMarket.coin)
+                        ? "text-fg"
+                        : "text-fgMuted hover:text-fg"
+                    }`}
+                  >
+                    <Star
+                      className={`h-4 w-4 ${watchSet.has(selectedMarket.coin) ? "fill-current" : ""}`}
+                    />
+                  </button>
+                )}
               </div>
 
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-medium text-success"
-                style={{ backgroundColor: "var(--success-bg)" }}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>{proMode ? "8 / 8 Guards" : "Auto-Protected"}</span>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-fgSecondary">
+                <a
+                  href={`${ELYSIUM_TESTNET.explorerUrl}/address/${VAULT_ADDRESS}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 font-mono text-[11px] text-fgSecondary transition hover:bg-elevated hover:text-fg"
+                >
+                  {VAULT_ADDRESS.slice(0, 6)}…{VAULT_ADDRESS.slice(-4)}
+                  <ExternalLink className="h-3 w-3 text-fgMuted" />
+                </a>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                  Elysium 99801
+                </span>
+                <span>
+                  {selectedMarket.mainnetReady
+                    ? "WHYPE · Mainnet Ready"
+                    : `${CATEGORY_SHORT_LABEL[selectedMarket.category]} · ${selectedMarket.dex}`}
+                </span>
                 <InfoTooltip
-                  align="right"
+                  align="left"
+                  label={proMode ? "8 / 8 Guards" : "Auto-Protected"}
                   title="All 8 Safety Guards Passing"
                   body="EL1Read freshness, book depth, slippage, flow imbalance, margin ratio, CoinGecko pool cap, basis hurdle, and divergence circuit breaker."
                 />
-              </span>
+              </div>
+
+              <p className="max-w-xl text-sm text-fgMuted">
+                Delta-neutral {selectedMarket.symbol} basis yield pairing spot exposure with a 1× short perp · {data.regime.label}.
+              </p>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-4 sm:gap-4">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5 pt-2 sm:grid-cols-4">
               <div>
-                <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-                  {proMode ? "Realized APR" : "Yearly Return"}
+                <div className="text-xs font-medium text-fgMuted">
                   <InfoTooltip
                     align="left"
+                    label={proMode ? "Realized APR" : "Net APR"}
                     title="Real Historical APR"
                     body="Annualized rate computed from actual Hyperliquid hourly funding payouts over the selected window."
                   />
                 </div>
                 <div
-                  className={`mt-2 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
+                  className={`mt-1.5 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
                     displayApr > 0 ? "text-success" : displayApr < 0 ? "text-danger" : "text-fg"
                   }`}
                 >
                   {displayApr > 0 ? "+" : ""}
-                  {displayApr.toFixed(2)}%
+                  {displayApr.toFixed(2)}
+                  <span className="ml-0.5 text-lg text-fgMuted">%</span>
                 </div>
                 <div className="mt-1 text-[11px] text-fgMuted">
                   Live {selectedMarket.fundingAprPct.toFixed(2)}%
@@ -1407,9 +1046,9 @@ export function VaultTab({
               </div>
 
               <div>
-                <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-                  {proMode ? "Live Basis" : "Monthly Est."}
+                <div className="text-xs font-medium text-fgMuted">
                   <InfoTooltip
+                    label={proMode ? "Live Basis" : "Monthly Est."}
                     title={proMode ? "Mark vs Oracle Basis" : "Estimated Monthly Payout"}
                     body={
                       proMode
@@ -1419,7 +1058,7 @@ export function VaultTab({
                   />
                 </div>
                 <div
-                  className={`mt-2 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
+                  className={`mt-1.5 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
                     proMode
                       ? selectedMarket.basisBps > 0
                         ? "text-success"
@@ -1439,76 +1078,71 @@ export function VaultTab({
               </div>
 
               <div>
-                <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-                  Price Risk
+                <div className="text-xs font-medium text-fgMuted">
                   <InfoTooltip
+                    label="Price Risk"
                     title="Zero Directional Risk"
                     body="Spot and matching 1× short perpetual move opposite to each other, neutralizing price swings."
                   />
                 </div>
-                <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
+                <div className="mt-1.5 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
                   $0
                 </div>
-                <div className="mt-1 text-[11px] text-fgMuted">
-                  {proMode ? "Delta-neutral" : "Swings cancel out"}
-                </div>
+                <div className="mt-1 text-[11px] text-fgMuted">Delta-neutral</div>
               </div>
 
               <div>
-                <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-                  {proMode ? "Capacity" : "Daily Est."}
+                <div className="text-xs font-medium text-fgMuted">
                   <InfoTooltip
                     align="right"
-                    title={proMode ? "Available Safe Capacity" : "Estimated Daily Payout"}
-                    body={
-                      proMode
-                        ? "Smallest of 5% of Elysium spot pool liquidity and 25% of HyperCore ±25bps book depth."
-                        : "Average daily funding earned on your current deposit."
-                    }
+                    label="Capacity"
+                    title="Available Safe Capacity"
+                    body="Smallest of 5% of Elysium spot pool liquidity and 25% of HyperCore ±25bps book depth."
                   />
                 </div>
-                <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-                  {proMode ? fmtCompactUsd(safeLegCapUsd) : fmtUsd(dailyYieldUsd, 2)}
+                <div className="mt-1.5 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
+                  {fmtCompactUsd(safeLegCapUsd)}
                 </div>
-                <div className="mt-1 text-[11px] text-fgMuted">
-                  {proMode ? "Per-leg safe max" : "Auto-compounded"}
-                </div>
+                <div className="mt-1 text-[11px] text-fgMuted">Per-leg safe max</div>
               </div>
             </div>
-            <div className="mt-5 lg:hidden">{MobileHeroCta}</div>
+            <div className="pt-1 lg:hidden">{MobileHeroCta}</div>
           </div>
 
-          {/* Module 2: Unified Sub-Tabbed Detail Card (Performance | How It Hedges | Live Depth) */}
-          <div className="space-y-5 rounded-2xl bg-surface p-5 sm:p-6">
+          {/* Morpho Underline Section Sub-Navigation */}
+          <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1">
+              <div className="flex max-w-full items-center gap-6 overflow-x-auto no-scrollbar">
                 {([
                   { id: "performance", label: "Performance" },
-                  { id: "hedging", label: "How It Hedges" },
+                  { id: "hedging", label: "Allocation" },
                   { id: "depth", label: "Live Depth" },
                 ] as const).map((t) => (
                   <button
                     key={t.id}
+                    type="button"
                     onClick={() => setSubTab(t.id)}
-                    className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-medium transition sm:px-3.5 sm:text-xs ${
-                      subTab === t.id
-                        ? "bg-cta text-ctaFg"
-                        : "text-fgSecondary hover:text-fg"
+                    className={`relative shrink-0 pb-2.5 text-sm font-medium transition ${
+                      subTab === t.id ? "text-fg" : "text-fgMuted hover:text-fg"
                     }`}
                   >
                     {t.label}
+                    {subTab === t.id && (
+                      <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-fg" />
+                    )}
                   </button>
                 ))}
               </div>
 
               {subTab === "performance" && (
-                <div className="inline-flex gap-1 rounded-lg bg-inset p-0.5">
+                <div className="inline-flex gap-1 pb-1">
                   {([7, 21] as const).map((d) => (
                     <button
                       key={d}
+                      type="button"
                       onClick={() => setBacktestDays(d)}
-                      className={`rounded-md px-2.5 py-1 font-mono text-[10px] font-medium transition ${
-                        backtestDays === d ? "bg-cta text-ctaFg" : "text-fgMuted hover:text-fg"
+                      className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium transition ${
+                        backtestDays === d ? "bg-surface text-fg" : "text-fgMuted hover:text-fg"
                       }`}
                     >
                       {d}D
@@ -1518,11 +1152,13 @@ export function VaultTab({
               )}
 
               {subTab === "hedging" && (
-                <span className="rounded-full bg-inset px-2.5 py-1 font-mono text-[10px] text-fgMuted">
+                <span className="pb-1 font-mono text-[11px] text-fgMuted">
                   {bindingConstraint}
                 </span>
               )}
             </div>
+
+            <div className="space-y-5 rounded-2xl bg-surface p-5 sm:p-6">
 
             {subTab === "performance" && (
               <RealBacktestChart backtest={backtest} loading={btLoading} />
@@ -1674,12 +1310,13 @@ export function VaultTab({
               </div>
             )}
           </div>
+          </div>
         </div>
         )}
 
-        {/* Sticky Desktop Action Card */}
+        {/* Unwrapped Sticky Desktop Action Stack (Morpho 3-Piece Pattern) */}
         <div className="hidden min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:block">
-          <div className="rounded-2xl bg-surface p-6">{ActionCardContent}</div>
+          {ActionCardContent}
         </div>
       </div>
         );
@@ -1723,7 +1360,7 @@ export function VaultTab({
           onClick={() => setMobileSheetOpen(false)}
         >
           <div
-            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-surface p-5 shadow-2xl pb-safe sm:p-6"
+            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-canvas p-5 shadow-2xl pb-safe sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-elevated" />

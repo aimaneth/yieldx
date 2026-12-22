@@ -180,7 +180,7 @@ export function WalletModal() {
                 onClick={() => watchAddress(DEMO_ADDRESS)}
                 className="text-[11px] font-medium text-fgSecondary underline-offset-2 transition hover:text-fg hover:underline"
               >
-                Try active demo address (live HyperCore state) →
+                Inspect live HyperCore address →
               </button>
             </div>
           </div>

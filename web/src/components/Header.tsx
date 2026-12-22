@@ -1,23 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import {
-  BookOpen,
-  Clock,
-  Download,
-  ExternalLink,
-  HelpCircle,
-  Moon,
-  RefreshCw,
-  Search,
-  Sun,
-  Wallet,
-} from "lucide-react";
-import { ELYSIUM_TESTNET } from "@/lib/elysium";
+import { Moon, Search, Sun, Wallet } from "lucide-react";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import { useWallet } from "./WalletContext";
 import { YieldXLogo } from "./YieldXLogo";
 import type { MarketsPayload } from "./types";
+
+export type AppTabId = "vault" | "scanner" | "portfolio" | "proof";
 
 interface HeaderProps {
   data: MarketsPayload | null;
@@ -29,6 +19,9 @@ interface HeaderProps {
   onOpenSearch?: () => void;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
+  activeTab?: AppTabId;
+  onSelectTab?: (tab: AppTabId) => void;
+  activePositionsCount?: number;
 }
 
 export function Header({
@@ -39,17 +32,28 @@ export function Header({
   onToggleTheme,
   onOpenGuide,
   onOpenSearch,
-  canInstallPwa,
-  onInstallPwa,
+  activeTab = "vault",
+  onSelectTab,
+  activePositionsCount = 0,
 }: HeaderProps) {
   const { address, isVerified, isWatchOnly, openModal } = useWallet();
   const regime = data?.regime;
   const elysium = data?.elysium;
 
+  const navItems: Array<{ id: AppTabId; label: string; badge?: number; activeWhen?: AppTabId[] }> = [
+    { id: "scanner", label: "Vaults", activeWhen: ["scanner", "vault"] },
+    {
+      id: "portfolio",
+      label: "Portfolio",
+      badge: activePositionsCount > 0 ? activePositionsCount : undefined,
+    },
+    { id: "proof", label: "Risk" },
+  ];
+
   return (
-    <header className="sticky top-0 z-30 bg-canvas/85 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-2 px-4 sm:h-16 sm:px-5">
-        <div className="flex items-center gap-2">
+    <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="flex items-center gap-2 md:gap-6">
           <MobileNavDrawer
             activePath="/app"
             onOpenGuide={onOpenGuide}
@@ -61,146 +65,98 @@ export function Header({
             buttonClassName="md:hidden"
           />
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cta text-ctaFg">
-              <YieldXLogo className="h-5 w-5" />
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-cta text-ctaFg">
+              <YieldXLogo className="h-4 w-4" />
             </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-[15px] font-semibold tracking-tight text-fg">YieldX</span>
-              <span className="hidden text-xs text-fgMuted lg:inline">
-                Tokenized-Stock Basis Vault
-              </span>
-            </div>
+            <span className="text-[15px] font-semibold tracking-tight text-fg">YieldX</span>
           </Link>
+
+          {onSelectTab && (
+            <nav className="hidden items-center gap-1 md:flex" aria-label="Primary navigation">
+              {navItems.map((item) => {
+                const active = item.activeWhen
+                  ? item.activeWhen.includes(activeTab)
+                  : activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectTab(item.id)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium transition ${
+                      active ? "bg-surface text-fg" : "text-fgSecondary hover:text-fg"
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {item.badge !== undefined && (
+                      <span className="rounded-full bg-elevated px-1.5 py-0.5 font-mono text-[10px] leading-none text-fg">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+              <Link
+                href="/docs"
+                className="inline-flex h-9 items-center rounded-lg px-3.5 text-[13px] font-medium text-fgSecondary transition hover:text-fg"
+              >
+                Docs
+              </Link>
+            </nav>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <a
-            href={ELYSIUM_TESTNET.explorerUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="hidden items-center gap-2 rounded-xl bg-surface px-3 py-2 text-xs text-fgSecondary transition hover:bg-elevated hover:text-fg md:flex"
-            title="Live Elysium Testnet (Chain ID 99801)"
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                elysium?.ok ? "bg-success" : "bg-danger"
-              }`}
-            />
-            <span className="font-mono text-fg">99801</span>
-            <span className="font-mono text-[11px] text-fgMuted tabular-nums">
-              {elysium?.blockNumber ? `#${elysium.blockNumber.toLocaleString()}` : "offline"}
-            </span>
-          </a>
-
-          {regime && (
-            <div
-              className="hidden items-center gap-1.5 rounded-xl bg-surface px-3 py-2 text-xs text-fgSecondary lg:flex"
-              title={regime.note}
-            >
-              <Clock className="h-3.5 w-3.5 text-fgMuted" />
-              <span className="text-fg">{regime.label}</span>
-            </div>
-          )}
-
-          <a
-            href={ELYSIUM_TESTNET.faucetUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="hidden items-center gap-1.5 rounded-xl bg-surface px-3 py-2 text-xs text-fgSecondary transition hover:bg-elevated hover:text-fg xl:flex"
-          >
-            <span>Faucet</span>
-            <ExternalLink className="h-3 w-3" />
-          </a>
-
-          <Link
-            href="/docs"
-            className="hidden items-center gap-1.5 rounded-xl bg-surface px-3 py-2 text-xs font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg md:flex"
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            <span>Docs</span>
-          </Link>
-
+        <div className="flex items-center gap-2">
           {onOpenSearch && (
             <button
               type="button"
               onClick={onOpenSearch}
               aria-label="Search vaults and markets"
-              className="flex items-center gap-1.5 rounded-xl bg-surface p-2 text-xs font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg sm:px-3"
+              title="Search vaults (⌘K)"
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-fgSecondary transition hover:bg-elevated hover:text-fg"
             >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Search</span>
-              <span className="hidden rounded bg-inset px-1.5 py-0.5 font-mono text-[9px] text-fgMuted lg:inline">
-                ⌘K
-              </span>
+              <Search className="h-4 w-4" />
             </button>
           )}
 
           <button
-            onClick={onOpenGuide}
-            aria-label="How it works"
-            className="hidden items-center gap-1.5 rounded-xl bg-surface p-2 text-xs font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg sm:flex sm:px-3"
-          >
-            <HelpCircle className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Guide</span>
-          </button>
-
-          {canInstallPwa && (
-            <button
-              onClick={onInstallPwa}
-              aria-label="Install app"
-              title="Install YieldX App"
-              className="flex items-center justify-center rounded-xl bg-surface p-2 text-fgSecondary transition hover:bg-elevated hover:text-fg"
-            >
-              <Download className="h-3.5 w-3.5" />
-            </button>
-          )}
-
-          <button
-            onClick={onRefresh}
-            disabled={loading}
-            aria-label="Refresh live data"
-            className="hidden items-center justify-center rounded-xl bg-surface p-2 text-fgSecondary transition hover:bg-elevated hover:text-fg disabled:opacity-40 sm:flex"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          </button>
-
-          <button
+            type="button"
             onClick={onToggleTheme}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className="flex items-center justify-center rounded-xl bg-surface p-2 text-fgSecondary transition hover:bg-elevated hover:text-fg"
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-fgSecondary transition hover:bg-elevated hover:text-fg"
           >
-            {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-            <button
-              onClick={openModal}
-              className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition sm:px-3.5 ${
-                address
-                  ? "bg-surface text-fg hover:bg-elevated"
-                  : "bg-cta text-ctaFg hover:bg-ctaHover"
-              }`}
-            >
-              {address ? (
-                <>
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isVerified ? "bg-success" : isWatchOnly ? "bg-fgMuted" : "bg-fgSecondary"
-                    }`}
-                  />
-                  <span className="font-mono hidden sm:inline">
-                    {address.slice(0, 6)}…{address.slice(-4)}
-                  </span>
-                  <span className="font-mono sm:hidden">{address.slice(0, 4)}…</span>
-                </>
-              ) : (
-                <>
-                  <Wallet className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Connect Wallet</span>
-                  <span className="sm:hidden">Connect</span>
-                </>
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={openModal}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition sm:px-4 ${
+              address
+                ? "bg-surface text-fg hover:bg-elevated"
+                : "bg-cta text-ctaFg hover:bg-ctaHover"
+            }`}
+          >
+            {address ? (
+              <>
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isVerified ? "bg-success" : isWatchOnly ? "bg-fgMuted" : "bg-fgSecondary"
+                  }`}
+                />
+                <span className="hidden font-mono sm:inline">
+                  {address.slice(0, 6)}…{address.slice(-4)}
+                </span>
+                <span className="font-mono sm:hidden">{address.slice(0, 4)}…</span>
+              </>
+            ) : (
+              <>
+                <Wallet className="h-3.5 w-3.5 sm:hidden" />
+                <span className="hidden sm:inline">Connect</span>
+                <span className="sm:hidden">Connect</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </header>
   );

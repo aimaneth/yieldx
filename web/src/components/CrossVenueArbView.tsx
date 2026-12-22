@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import type { L2Metrics } from "@/lib/hyperliquid";
 import type { CrossVenueArb } from "@/lib/strategies";
 import { InfoTooltip } from "./InfoTooltip";
@@ -112,72 +112,72 @@ export function CrossVenueArbView({
   const monthlyEstUsd = Math.round((effectiveLeg * (Math.max(0, arb.netSpreadAprPct) / 100)) / 12);
 
   return (
-    <div className="min-w-0 space-y-4">
-      {/* Module 1: Hero Summary */}
-      <div className="rounded-2xl bg-surface p-4 sm:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <TokenAvatar src={arb.logoUrl} symbol={arb.canonicalSymbol} size={42} />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-semibold tracking-tight text-fg sm:text-xl">
-                  {arb.canonicalSymbol} Cross-Venue Arb
-                </h2>
-                {onToggleStar && (
-                  <button
-                    type="button"
-                    onClick={onToggleStar}
-                    aria-label={isStarred ? "Remove from watchlist" : "Save to watchlist"}
-                    className={`rounded-lg p-1 transition hover:bg-inset ${
-                      isStarred ? "text-fg" : "text-fgMuted hover:text-fg"
-                    }`}
-                  >
-                    <Star className={`h-4 w-4 ${isStarred ? "fill-current" : ""}`} />
-                  </button>
-                )}
-                <span className="rounded-full bg-inset px-2.5 py-0.5 font-mono text-[10px] font-medium text-fgSecondary">
-                  Perp-to-Perp · Zero Spot Pool
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-fgMuted">
-                {proMode
-                  ? `Long ${arb.longLeg.coin} + Short ${arb.shortLeg.coin} via ElysiumCoreWriter`
-                  : `Pairs two ${arb.canonicalSymbol} markets to capture their rate gap`}
-              </p>
-            </div>
+    <div className="min-w-0 space-y-6">
+      {/* Unboxed Morpho-style Arb Hero */}
+      <div className="space-y-5">
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <TokenAvatar src={arb.logoUrl} symbol={arb.canonicalSymbol} size={40} />
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-[40px] sm:leading-none">
+              <span className="text-fg">{arb.canonicalSymbol}</span>{" "}
+              <span className="text-fgMuted">Funding Arb</span>
+            </h1>
+            {onToggleStar && (
+              <button
+                type="button"
+                onClick={onToggleStar}
+                aria-label={isStarred ? "Remove from watchlist" : "Save to watchlist"}
+                className={`rounded-lg p-1.5 transition hover:bg-surface ${
+                  isStarred ? "text-fg" : "text-fgMuted hover:text-fg"
+                }`}
+              >
+                <Star className={`h-4 w-4 ${isStarred ? "fill-current" : ""}`} />
+              </button>
+            )}
           </div>
 
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-medium text-success"
-            style={{ backgroundColor: "var(--success-bg)" }}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>{proMode ? "Dual-Venue Guard" : "Auto-Protected"}</span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-fgSecondary">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-success" />
+              Elysium 99801
+            </span>
+            <span className="font-mono text-[11px] uppercase">
+              {arb.longLeg.dex} ↔ {arb.shortLeg.dex}
+            </span>
+            <span>Perp-to-Perp</span>
             <InfoTooltip
-              align="right"
+              align="left"
+              label={proMode ? "Dual-Venue Guard" : "Auto-Protected"}
               title="Paired Venue Checks"
               body="EL1Read verifies freshness, ±25bps book depth, mark price parity (≤150 bps), and margin ratios simultaneously on both HIP-3 venues."
             />
-          </span>
+          </div>
+
+          <p className="max-w-xl text-sm text-fgMuted">
+            {proMode
+              ? `Long ${arb.longLeg.coin} + Short ${arb.shortLeg.coin} via ElysiumCoreWriter.`
+              : `Pairs two ${arb.canonicalSymbol} perp markets to harvest the funding spread with zero directional price risk.`}
+          </p>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-4 sm:gap-4">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 pt-2 sm:grid-cols-4">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              {proMode ? "Net Spread APR" : "Yearly Spread"}
+            <div className="text-xs font-medium text-fgMuted">
               <InfoTooltip
                 align="left"
+                label="Net Spread APR"
                 title="Annualized Funding Spread"
                 body="Short venue funding minus Long venue funding, net of conservative 1.2% annualized execution drag."
               />
             </div>
             <div
-              className={`mt-2 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
+              className={`mt-1.5 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
                 arb.netSpreadAprPct > 0 ? "text-success" : "text-fg"
               }`}
             >
               {arb.netSpreadAprPct > 0 ? "+" : ""}
-              {arb.netSpreadAprPct.toFixed(2)}%
+              {arb.netSpreadAprPct.toFixed(2)}
+              <span className="ml-0.5 text-lg text-fgMuted">%</span>
             </div>
             <div className="mt-1 text-[11px] text-fgMuted">
               Gross +{arb.grossSpreadAprPct.toFixed(2)}%
@@ -185,95 +185,82 @@ export function CrossVenueArbView({
           </div>
 
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              {proMode ? "Mark Parity" : "Monthly Est."}
+            <div className="text-xs font-medium text-fgMuted">
               <InfoTooltip
-                title={proMode ? "Cross-Venue Price Diff" : "Estimated Monthly Payout"}
-                body={
-                  proMode
-                    ? "Mark price spread between both venues. On-chain contract reverts if parity drifts past 150 bps."
-                    : "Estimated monthly earnings on the hedged capital at the live net spread."
-                }
+                label="Mark Parity"
+                title="Cross-Venue Price Diff"
+                body="Mark price spread between both venues. On-chain contract reverts if parity drifts past 150 bps."
               />
             </div>
-            <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-              {proMode
-                ? `${arb.markSpreadBps >= 0 ? "+" : "−"}${Math.abs(arb.markSpreadBps).toFixed(1)}`
-                : fmtUsd(monthlyEstUsd)}
+            <div className="mt-1.5 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
+              {Math.abs(arb.markSpreadBps).toFixed(1)}
+              <span className="ml-1 text-base text-fgMuted">bps</span>
             </div>
-            <div className="mt-1 text-[11px] text-fgMuted">
-              {proMode ? "bps (≤150 max)" : `On ${fmtCompactUsd(effectiveLeg)}/leg`}
-            </div>
+            <div className="mt-1 text-[11px] text-fgMuted">≤150 bps max</div>
           </div>
 
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              Price Risk
+            <div className="text-xs font-medium text-fgMuted">
               <InfoTooltip
+                label="Price Risk"
                 title="Zero Asset Beta"
                 body="1× Long perp offsets 1× Short perp on the exact same underlying asset dollar for dollar."
               />
             </div>
-            <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
+            <div className="mt-1.5 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
               $0
             </div>
-            <div className="mt-1 text-[11px] text-fgMuted">
-              {proMode ? "1× Long / 1× Short" : "Fully hedged"}
-            </div>
+            <div className="mt-1 text-[11px] text-fgMuted">1× Long / 1× Short</div>
           </div>
 
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              {proMode ? "Safe Capacity" : "Pairs Active"}
+            <div className="text-xs font-medium text-fgMuted">
               <InfoTooltip
                 align="right"
-                title={proMode ? "Dual-Leg Cap" : "Venues Paired"}
-                body={
-                  proMode
-                    ? "Bounded by the thinner of the two venues so both legs execute symmetrically without unhedged slippage."
-                    : "Opens equal opposing positions across both HyperCore venues simultaneously."
-                }
+                label="Safe Capacity"
+                title="Dual-Leg Cap"
+                body="Bounded by the thinner of the two venues so both legs execute symmetrically without unhedged slippage."
               />
             </div>
-            <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-              {proMode ? fmtCompactUsd(arb.safeLegCapUsd) : `${arb.longLeg.dex} / ${arb.shortLeg.dex}`}
+            <div className="mt-1.5 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
+              {fmtCompactUsd(arb.safeLegCapUsd)}
             </div>
             <div className="mt-1 text-[11px] text-fgMuted">
-              {proMode ? `Min OI ${fmtCompactUsd(arb.minOiUsd)}` : "Zero spot pool needed"}
+              Min OI {fmtCompactUsd(arb.minOiUsd)} · {fmtUsd(monthlyEstUsd)}/mo
             </div>
           </div>
         </div>
-        {mobileCtaSlot && <div className="mt-5 lg:hidden">{mobileCtaSlot}</div>}
+        {mobileCtaSlot && <div className="pt-1 lg:hidden">{mobileCtaSlot}</div>}
       </div>
 
-      {/* Module 2: Sub-Tabbed Detail Card */}
-      <div className="space-y-5 rounded-2xl bg-surface p-4 sm:p-6">
+      {/* Morpho Underline Section Sub-Navigation */}
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1">
+          <div className="flex max-w-full items-center gap-6 overflow-x-auto no-scrollbar">
             {(
               [
                 { id: "legs", label: "Spread & Legs" },
                 { id: "how", label: "How It Works" },
-                { id: "depth", label: "Dual Live Depth" },
+                { id: "depth", label: "Live Depth" },
               ] as const
             ).map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-medium transition sm:px-3.5 sm:text-xs ${
-                  subTab === t.id ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
+                className={`relative shrink-0 pb-2.5 text-sm font-medium transition ${
+                  subTab === t.id ? "text-fg" : "text-fgMuted hover:text-fg"
                 }`}
               >
                 {t.label}
+                {subTab === t.id && (
+                  <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-fg" />
+                )}
               </button>
             ))}
           </div>
-
-          <span className="rounded-full bg-inset px-2.5 py-1 font-mono text-[10px] uppercase text-fgMuted">
-            {arb.longLeg.dex} ↔ {arb.shortLeg.dex}
-          </span>
         </div>
+        <div className="space-y-5 rounded-2xl bg-surface p-4 sm:p-6">
 
         {subTab === "legs" && (
           <div className="space-y-4">
@@ -468,6 +455,7 @@ export function CrossVenueArbView({
             <DepthPanel label={`Short (${arb.shortLeg.dex})`} coin={arb.shortLeg.coin} l2={shortL2} />
           </div>
         )}
+        </div>
       </div>
     </div>
   );

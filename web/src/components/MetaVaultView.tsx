@@ -1,9 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpRight, RefreshCw, RotateCcw, ShieldCheck, Star, Zap } from "lucide-react";
+import { ArrowUpRight, ExternalLink, RefreshCw, RotateCcw, Star, Zap } from "lucide-react";
+import { ELYSIUM_TESTNET } from "@/lib/elysium";
+import { VAULT_ADDRESS } from "@/lib/onchain";
 import { CATEGORY_SHORT_LABEL } from "@/lib/hyperliquid";
 import type { YxUsdStrategy } from "@/lib/strategies";
+import { ExposureTooltip } from "./ExposureTooltip";
 import { InfoTooltip } from "./InfoTooltip";
 import { TokenAvatar } from "./TokenAvatar";
 import { YieldXLogo } from "./YieldXLogo";
@@ -137,156 +140,151 @@ export function MetaVaultView({
   const topSleeveCoin = strategy.sleeves[0]?.coin ?? null;
 
   return (
-    <div className="min-w-0 space-y-4">
-      {/* Module 1: Hero Summary */}
-      <div className="rounded-2xl bg-surface p-4 sm:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl bg-cta text-ctaFg">
+    <div className="min-w-0 space-y-6">
+      {/* Unboxed Morpho-style Vault Hero */}
+      <div className="space-y-5">
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cta text-ctaFg">
               <YieldXLogo className="h-5 w-5" />
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-semibold tracking-tight text-fg sm:text-xl">
-                  yxUSD Auto Vault
-                </h2>
-                {onToggleStar && (
-                  <button
-                    type="button"
-                    onClick={onToggleStar}
-                    aria-label={isStarred ? "Remove yxUSD from watchlist" : "Save yxUSD to watchlist"}
-                    className={`rounded-lg p-1 transition hover:bg-inset ${
-                      isStarred ? "text-fg" : "text-fgMuted hover:text-fg"
-                    }`}
-                  >
-                    <Star className={`h-4 w-4 ${isStarred ? "fill-current" : ""}`} />
-                  </button>
-                )}
-                <span
-                  className="rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium text-success"
-                  style={{ backgroundColor: "var(--success-bg)" }}
-                >
-                  {excludedSleeve ? `Stress Test · ${activeCount} Sleeves` : `Auto-Rotating · ${activeCount} Sleeves`}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-fgMuted">
-                {proMode
-                  ? `Single-deposit yield dollar auto-allocated across top positive-funding vaults · ${regimeLabel}`
-                  : "One USDC deposit automatically split across top earning vaults"}
-              </p>
-            </div>
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-[40px] sm:leading-none">
+              <span className="text-fg">YieldX</span>{" "}
+              <span className="text-fgMuted">yxUSD</span>
+            </h1>
+            {onToggleStar && (
+              <button
+                type="button"
+                onClick={onToggleStar}
+                aria-label={isStarred ? "Remove yxUSD from watchlist" : "Save yxUSD to watchlist"}
+                className={`rounded-lg p-1.5 transition hover:bg-surface ${
+                  isStarred ? "text-fg" : "text-fgMuted hover:text-fg"
+                }`}
+              >
+                <Star className={`h-4 w-4 ${isStarred ? "fill-current" : ""}`} />
+              </button>
+            )}
           </div>
 
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-medium text-success"
-            style={{ backgroundColor: "var(--success-bg)" }}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>{proMode ? "8 / 8 Guards" : "Auto-Protected"}</span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-fgSecondary">
+            <a
+              href={`${ELYSIUM_TESTNET.explorerUrl}/address/${VAULT_ADDRESS}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1 font-mono text-[11px] text-fgSecondary transition hover:bg-elevated hover:text-fg"
+            >
+              {VAULT_ADDRESS.slice(0, 6)}…{VAULT_ADDRESS.slice(-4)}
+              <ExternalLink className="h-3 w-3 text-fgMuted" />
+            </a>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-success" />
+              Elysium 99801
+            </span>
+            <span>Auto-Rotating</span>
+            <span className="text-fgMuted">{activeCount} Active Sleeves</span>
             <InfoTooltip
-              align="right"
+              align="left"
+              label={proMode ? "8 / 8 Guards" : "Auto-Protected"}
               title="Meta-Vault Safety Layer"
               body="Each underlying vault enforces EL1Read freshness, ±25bps depth caps, CoinGecko 5% pool caps, divergence circuit breakers, and 100ms margin auto-deleverage."
             />
-          </span>
+          </div>
+
+          <p className="max-w-xl text-sm text-fgMuted">
+            {proMode
+              ? `Single-deposit yield dollar auto-allocated across top positive-funding vaults · ${regimeLabel}`
+              : "One USDC deposit automatically diversified across top earning delta-neutral vaults."}
+          </p>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-4 sm:gap-4">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 pt-2 sm:grid-cols-4">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              {proMode ? "Net Blended APR" : "Yearly Return"}
+            <div className="text-xs font-medium text-fgMuted">
               <InfoTooltip
                 align="left"
+                label={proMode ? "Net Blended APR" : "Net APR"}
                 title="Weighted Net Yield"
                 body="Live weight-averaged funding APR across active sleeves after the 10% protocol performance fee."
               />
             </div>
             <div
-              className={`mt-2 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
+              className={`mt-1.5 font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl ${
                 sim.blendedAprPct > 0 ? "text-success" : "text-fg"
               }`}
             >
               {sim.blendedAprPct > 0 ? "+" : ""}
-              {sim.blendedAprPct.toFixed(2)}%
+              {sim.blendedAprPct.toFixed(2)}
+              <span className="ml-0.5 text-lg text-fgMuted">%</span>
             </div>
             <div className="mt-1 text-[11px] text-fgMuted">
-              {proMode
-                ? `Gross +${sim.grossAprPct.toFixed(2)}% · ${strategy.performanceFeePct}% fee`
-                : excludedSleeve
-                  ? `After rotating out ${excludedSleeve.symbol}`
-                  : "After 10% yield fee"}
+              {excludedSleeve
+                ? `After rotating out ${excludedSleeve.symbol}`
+                : `After ${strategy.performanceFeePct}% yield fee`}
             </div>
           </div>
 
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              {proMode ? "Active Sleeves" : "Monthly Est."}
+            <div className="text-xs font-medium text-fgMuted">
               <InfoTooltip
-                title={proMode ? "Diversified Basket" : "Estimated Monthly Payout"}
-                body={
-                  proMode
-                    ? "Capital rotates only into liquid markets with positive funding and deep open interest. Negative-funding markets are excluded automatically."
-                    : "Estimated monthly earnings on your current deposit amount at the live blended APR."
-                }
+                label={proMode ? "Safe Capacity" : "Capacity"}
+                title="Aggregated Safe Cap"
+                body="Combined safe capacity across all active sleeves bounded by CoinGecko spot pool depth and EL1Read HyperCore liquidity."
               />
             </div>
-            <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-              {proMode ? activeCount : fmtUsd(monthlyEstUsd)}
+            <div className="mt-1.5 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
+              {fmtCompactUsd(strategy.totalSafeCapacityUsd)}
             </div>
             <div className="mt-1 text-[11px] text-fgMuted">
-              {proMode ? `Max ${strategy.maxSleeveWeightPct}% per sleeve` : `On ${fmtCompactUsd(depositUsd)} deposit`}
+              {fmtCompactUsd(strategy.totalUnderlyingOiUsd)} OI
             </div>
           </div>
 
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              Price Risk
+            <div className="text-xs font-medium text-fgMuted">
               <InfoTooltip
+                label="Price Risk"
                 title="Delta-Neutral Basket"
                 body="Every underlying sleeve pairs spot exposure with a matching 1× short perpetual, canceling directional market swings."
               />
             </div>
-            <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
+            <div className="mt-1.5 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
               $0
             </div>
-            <div className="mt-1 text-[11px] text-fgMuted">
-              {proMode ? "Delta-neutral" : "Swings cancel out"}
-            </div>
+            <div className="mt-1 text-[11px] text-fgMuted">Delta-neutral</div>
           </div>
 
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fgMuted">
-              {proMode ? "Safe Capacity" : "Active Vaults"}
+            <div className="text-xs font-medium text-fgMuted">
               <InfoTooltip
                 align="right"
-                title={proMode ? "Aggregated Safe Cap" : "Automatic Diversification"}
-                body={
-                  proMode
-                    ? "Combined safe capacity across all active sleeves bounded by CoinGecko spot pool depth and EL1Read HyperCore liquidity."
-                    : "Your deposit stays spread across multiple liquid markets with a 30% max limit per vault."
-                }
+                label="Exposure"
+                title="Automatic Diversification"
+                body="Your deposit stays spread across multiple liquid markets with a 30% max cap per vault."
               />
             </div>
-            <div className="mt-2 font-mono text-2xl font-medium tracking-tight text-fg tabular-nums sm:text-3xl">
-              {proMode ? fmtCompactUsd(strategy.totalSafeCapacityUsd) : activeCount}
+            <div className="mt-2.5">
+              <ExposureTooltip
+                sleeves={strategy.sleeves}
+                avatarSize={24}
+                ringBgClass="bg-canvas"
+                align="right"
+              />
             </div>
-            <div className="mt-1 text-[11px] text-fgMuted">
-              {proMode
-                ? `${fmtCompactUsd(strategy.totalUnderlyingOiUsd)} OI`
-                : `Max ${strategy.maxSleeveWeightPct}% each`}
+            <div className="mt-1.5 text-[11px] text-fgMuted">
+              Max {strategy.maxSleeveWeightPct}% each · {fmtUsd(monthlyEstUsd)}/mo est.
             </div>
           </div>
         </div>
-        {mobileCtaSlot && <div className="mt-5 lg:hidden">{mobileCtaSlot}</div>}
+        {mobileCtaSlot && <div className="pt-1 lg:hidden">{mobileCtaSlot}</div>}
       </div>
 
-      {/* Module 2: Sub-Tabbed Detail Card */}
-      <div className="space-y-5 rounded-2xl bg-surface p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1">
+      {/* Morpho Underline Section Sub-Navigation */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex max-w-full items-center gap-6 overflow-x-auto no-scrollbar">
             {(
               [
-                { id: "allocation", label: "Live Allocation" },
+                { id: "allocation", label: "Allocation" },
                 { id: "rotation", label: "Auto-Rotation" },
                 { id: "caps", label: "Risk Caps" },
               ] as const
@@ -295,22 +293,25 @@ export function MetaVaultView({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-medium transition sm:px-3.5 sm:text-xs ${
-                  subTab === t.id ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
+                className={`relative shrink-0 pb-2.5 text-sm font-medium transition ${
+                  subTab === t.id ? "text-fg" : "text-fgMuted hover:text-fg"
                 }`}
               >
                 {t.label}
+                {subTab === t.id && (
+                  <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-fg" />
+                )}
               </button>
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 pb-1">
             {subTab === "allocation" && topSleeveCoin && (
               excludedSleeve ? (
                 <button
                   type="button"
                   onClick={() => setSimulatedExcludedCoin(null)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-cta px-3 py-1 text-[11px] font-medium text-ctaFg transition hover:bg-ctaHover"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-cta px-3 py-1.5 text-[11px] font-medium text-ctaFg transition hover:bg-ctaHover"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Reset Live
@@ -319,20 +320,22 @@ export function MetaVaultView({
                 <button
                   type="button"
                   onClick={() => setSimulatedExcludedCoin(topSleeveCoin)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-inset px-3 py-1 text-[11px] font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 text-[11px] font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg"
                 >
                   <Zap className="h-3 w-3" />
-                  Test Auto-Rotation
+                  Stress Test
                 </button>
               )
             )}
             {proMode && (
-              <span className="hidden rounded-full bg-inset px-2.5 py-1 font-mono text-[10px] text-fgMuted sm:inline">
+              <span className="hidden rounded-lg bg-surface px-2.5 py-1 font-mono text-[10px] text-fgMuted sm:inline">
                 {strategy.excludedNegativeCount} negative excluded
               </span>
             )}
           </div>
         </div>
+
+        <div className="space-y-5 rounded-2xl bg-surface p-4 sm:p-6">
 
         {subTab === "allocation" && (
           <div className="space-y-3.5">
@@ -619,6 +622,7 @@ export function MetaVaultView({
             ))}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

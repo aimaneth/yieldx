@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { Briefcase, FlaskConical, Radar, Vault } from "lucide-react";
+import { Briefcase, FlaskConical, Vault } from "lucide-react";
 import type { Hip3Market } from "@/lib/hyperliquid";
 import {
   loadPortfolio,
@@ -14,7 +14,6 @@ import {
 } from "@/lib/portfolio";
 import { Header } from "./Header";
 import { ToastStack, type ToastItem } from "./ToastBanner";
-import { TokenAvatar } from "./TokenAvatar";
 import { useLiveHyperliquidWs } from "./useLiveHyperliquidWs";
 import { VaultTab } from "./VaultTab";
 import { useWallet } from "./WalletContext";
@@ -54,7 +53,7 @@ export function YieldXApp({ initialData = null }: { initialData?: MarketsPayload
   const [error, setError] = useState<string | null>(null);
   const lastFetchedRef = useRef<number>(initialData ? Date.now() : 0);
   const { mids: liveMids, connected: wsLive } = useLiveHyperliquidWs(Boolean(data));
-  const [tab, setTab] = useState<TabId>("vault");
+  const [tab, setTab] = useState<TabId>("scanner");
   const [selectedCoin, setSelectedCoin] = useState<string>("yxUSD");
   const [depositUsd, setDepositUsd] = useState<number>(50_000);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -289,9 +288,8 @@ export function YieldXApp({ initialData = null }: { initialData?: MarketsPayload
 
   const activePositionsCount = Object.values(portfolio.positions).filter((p) => p.shares > 0).length;
 
-  const tabs: Array<{ id: TabId; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }> = [
-    { id: "vault", label: "Vaults", shortLabel: "Vaults", icon: <Vault className="h-4 w-4 md:h-3.5 md:w-3.5" /> },
-    { id: "scanner", label: "Markets", shortLabel: "Markets", icon: <Radar className="h-4 w-4 md:h-3.5 md:w-3.5" /> },
+  const tabs: Array<{ id: TabId; label: string; shortLabel: string; icon: React.ReactNode; badge?: number; activeWhen?: TabId[] }> = [
+    { id: "scanner", label: "Vaults", shortLabel: "Vaults", icon: <Vault className="h-4 w-4 md:h-3.5 md:w-3.5" />, activeWhen: ["scanner", "vault"] },
     {
       id: "portfolio",
       label: "Portfolio",
@@ -299,7 +297,7 @@ export function YieldXApp({ initialData = null }: { initialData?: MarketsPayload
       icon: <Briefcase className="h-4 w-4 md:h-3.5 md:w-3.5" />,
       badge: activePositionsCount > 0 ? activePositionsCount : undefined,
     },
-    { id: "proof", label: "Risk & Proof", shortLabel: "Proof", icon: <FlaskConical className="h-4 w-4 md:h-3.5 md:w-3.5" /> },
+    { id: "proof", label: "Risk", shortLabel: "Risk", icon: <FlaskConical className="h-4 w-4 md:h-3.5 md:w-3.5" /> },
   ];
 
   return (
@@ -314,63 +312,12 @@ export function YieldXApp({ initialData = null }: { initialData?: MarketsPayload
         onOpenSearch={() => setSearchOpen(true)}
         canInstallPwa={canInstall}
         onInstallPwa={promptInstall}
+        activeTab={tab}
+        onSelectTab={switchTab}
+        activePositionsCount={activePositionsCount}
       />
 
-      <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-4 px-3.5 pb-44 pt-3 sm:space-y-5 sm:px-5 md:pb-10 md:pt-6">
-        {/* Desktop Segmented Navigation + Live Telemetry */}
-        <div className="hidden items-center justify-between gap-4 md:flex">
-          <div className="inline-flex gap-1 rounded-2xl bg-surface p-1.5">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => switchTab(t.id)}
-                className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition ${
-                  tab === t.id
-                    ? "bg-cta text-ctaFg"
-                    : "text-fgSecondary hover:bg-inset hover:text-fg"
-                }`}
-              >
-                {t.icon}
-                <span>{t.label}</span>
-                {t.badge && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
-                      tab === t.id ? "bg-ctaFg/15 text-ctaFg" : "bg-elevated text-fg"
-                    }`}
-                  >
-                    {t.badge}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {liveData && (
-            <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-fgMuted tabular-nums">
-              {wsLive && (
-                <span className="inline-flex items-center gap-1.5 text-success">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
-                  Live
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1.5">
-                <TokenAvatar src={liveData.coingecko.tokenLogos?.hype} symbol="HYPE" size={16} />
-                HYPE{" "}
-                <strong className="font-medium text-fg">
-                  ${(liveMids["HYPE"] ?? liveData.coingecko.referencePrices.hypeUsd).toFixed(2)}
-                </strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <TokenAvatar src={liveData.coingecko.tokenLogos?.whype} symbol="WHYPE" size={16} />
-                WHYPE{" "}
-                <strong className="font-medium text-fg">
-                  ${liveData.coingecko.referencePrices.whypeUsd.toFixed(2)}
-                </strong>
-              </span>
-            </div>
-          )}
-        </div>
-
+      <main className="mx-auto w-full max-w-[1200px] flex-1 space-y-5 px-4 pb-44 pt-4 sm:px-6 md:pb-14 md:pt-8">
         {error && (
           <div
             className="rounded-2xl p-4 text-xs text-danger"
@@ -409,12 +356,17 @@ export function YieldXApp({ initialData = null }: { initialData?: MarketsPayload
                   watchlist={watchlist}
                   onToggleWatchlist={toggleWatchlist}
                   onOpenSearch={() => setSearchOpen(true)}
+                  onBrowseAll={() => switchTab("scanner")}
                   onToast={pushToast}
                 />
               )}
               {tab === "scanner" && (
                 <ScannerTab
                   data={liveData}
+                  onSelectYxUsd={() => {
+                    setSelectedCoin("yxUSD");
+                    switchTab("vault");
+                  }}
                   onSelectMarket={(m) => {
                     setSelectedCoin(m.coin);
                     switchTab("vault");
@@ -423,6 +375,7 @@ export function YieldXApp({ initialData = null }: { initialData?: MarketsPayload
                     setSelectedCoin(arb.id);
                     switchTab("vault");
                   }}
+                  onOpenGuide={() => setGuideOpen(true)}
                 />
               )}
               {tab === "portfolio" && (
@@ -442,23 +395,63 @@ export function YieldXApp({ initialData = null }: { initialData?: MarketsPayload
         )}
       </main>
 
-      <footer className="hidden py-8 text-center text-[11px] text-fgMuted md:block">
-        YieldX · Elysium Precompiles ·{" "}
-        <a
-          href="https://www.coingecko.com/en/api"
-          target="_blank"
-          rel="noreferrer"
-          className="text-fgSecondary transition hover:text-fg"
-        >
-          Data by CoinGecko API
-        </a>
+      <footer className="hidden py-10 md:block">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 text-[11px] text-fgMuted">
+          <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  liveData?.elysium.ok ? "bg-success" : "bg-danger"
+                }`}
+              />
+              Elysium 99801
+              {liveData?.elysium.blockNumber
+                ? ` · #${liveData.elysium.blockNumber.toLocaleString()}`
+                : ""}
+            </span>
+            {wsLive && <span className="text-success">Live Prices</span>}
+            {liveData?.regime.label && <span className="font-sans">{liveData.regime.label}</span>}
+          </div>
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="transition hover:text-fg"
+            >
+              Guide
+            </button>
+            <button
+              type="button"
+              onClick={() => loadMarkets(true)}
+              className="transition hover:text-fg"
+            >
+              Refresh
+            </button>
+            <a
+              href="https://elysium.kinetiq.xyz/testnet-faucet"
+              target="_blank"
+              rel="noreferrer"
+              className="transition hover:text-fg"
+            >
+              Faucet
+            </a>
+            <a
+              href="https://www.coingecko.com/en/api"
+              target="_blank"
+              rel="noreferrer"
+              className="transition hover:text-fg"
+            >
+              Data by CoinGecko API
+            </a>
+          </div>
+        </div>
       </footer>
 
       {/* Mobile Native Bottom Navigation Bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 bg-surface/95 backdrop-blur-lg pb-safe md:hidden">
-        <div className="grid grid-cols-4 px-2 pt-2">
+        <div className="grid grid-cols-3 px-2 pt-2">
           {tabs.map((t) => {
-            const active = tab === t.id;
+            const active = t.activeWhen ? t.activeWhen.includes(tab) : tab === t.id;
             return (
               <button
                 key={t.id}

@@ -8,9 +8,10 @@ interface InfoTooltipProps {
   title: string;
   body: string;
   align?: "left" | "center" | "right";
+  label?: React.ReactNode;
 }
 
-export function InfoTooltip({ title, body, align = "center" }: InfoTooltipProps) {
+export function InfoTooltip({ title, body, align = "center", label }: InfoTooltipProps) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
@@ -62,9 +63,13 @@ export function InfoTooltip({ title, body, align = "center" }: InfoTooltipProps)
           setOpen((v) => !v);
         }}
         aria-label={`Explain ${title}`}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-fgMuted transition hover:text-fg focus:outline-none"
+        className={
+          label
+            ? "inline-flex cursor-help items-center underline decoration-dotted decoration-fgMuted/60 underline-offset-4 transition hover:text-fg focus:outline-none"
+            : "inline-flex h-4 w-4 items-center justify-center rounded-full text-fgMuted transition hover:text-fg focus:outline-none"
+        }
       >
-        <HelpCircle className="h-3.5 w-3.5" />
+        {label ?? <HelpCircle className="h-3.5 w-3.5" />}
       </button>
 
       {/* Desktop anchored popover */}

@@ -201,7 +201,7 @@ export function PortfolioTab({
               className="inline-flex items-center gap-1.5 rounded-xl bg-inset px-3 py-1.5 text-[11px] font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg"
             >
               <Trash2 className="h-3 w-3" />
-              Reset Demo History
+              Clear Local History
             </button>
           )}
         </div>
