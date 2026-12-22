@@ -144,7 +144,7 @@ export function MetaVaultView({
 
   return (
     <div className="min-w-0 space-y-6">
-      {/* Unboxed Morpho-style Vault Hero */}
+      {/* Unboxed Vault Hero */}
       <div className="space-y-5">
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -281,7 +281,7 @@ export function MetaVaultView({
         {mobileCtaSlot && <div className="pt-1 lg:hidden">{mobileCtaSlot}</div>}
       </div>
 
-      {/* Morpho Underline Section Sub-Navigation */}
+      {/* Underline Section Sub-Navigation */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex max-w-full items-center gap-6 overflow-x-auto no-scrollbar">

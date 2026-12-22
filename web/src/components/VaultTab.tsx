@@ -474,7 +474,7 @@ export function VaultTab({
 
   const ActionCardContent = (
     <div className="space-y-3">
-      {/* Morpho Mode Tabs */}
+      {/* Mode Tabs */}
       <div className="inline-flex gap-1">
         <button
           type="button"
@@ -761,7 +761,7 @@ export function VaultTab({
 
   return (
     <div className="min-w-0 max-w-full space-y-6">
-      {/* Minimal Morpho Top Utility Row */}
+      {/* Minimal Top Utility Row */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           {onBrowseAll && (
@@ -812,7 +812,7 @@ export function VaultTab({
         </div>
       </div>
 
-      {/* Calm Asymmetric Morpho Layout: Unboxed Hero + Underline Sub-Tabs Left | Unwrapped Sticky Stack Right */}
+      {/* Calm Asymmetric Layout: Unboxed Hero + Underline Sub-Tabs Left | Unwrapped Sticky Stack Right */}
       {(() => {
         const MobileHeroCta = (
           <div className="flex gap-2">
@@ -879,7 +879,7 @@ export function VaultTab({
           </div>
         ) : (
         <div className="min-w-0 space-y-6 lg:col-span-8">
-          {/* Unboxed Morpho-style Vault Hero */}
+          {/* Unboxed Vault Hero */}
           <div className="space-y-5">
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap items-center gap-3">
@@ -1044,7 +1044,7 @@ export function VaultTab({
             <div className="pt-1 lg:hidden">{MobileHeroCta}</div>
           </div>
 
-          {/* Morpho Underline Section Sub-Navigation */}
+          {/* Underline Section Sub-Navigation */}
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex max-w-full items-center gap-6 overflow-x-auto no-scrollbar">
@@ -1249,7 +1249,7 @@ export function VaultTab({
         </div>
         )}
 
-        {/* Unwrapped Sticky Desktop Action Stack (Morpho 3-Piece Pattern) */}
+        {/* Unwrapped Sticky Desktop Action Stack */}
         <div className="hidden min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:block">
           {ActionCardContent}
         </div>

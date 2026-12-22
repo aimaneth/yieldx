@@ -214,7 +214,7 @@ curl "http://localhost:3000/api/l2?coin=HYPE"
 curl "http://localhost:3000/api/backtest?coin=HYPE&deposit=50000&days=21"
 
 # Live Elysium Testnet/Mainnet + HyperCore account state
-curl "http://localhost:3000/api/account?address=0x0000000000000000000000000000000000000001"
+curl "http://localhost:3000/api/account?address=0xeaEA4Db6fedc542Aed31A6E25dA039610E89A8F1"
 
 # Evaluate on-chain vault decision engine
 curl -X POST http://localhost:3000/api/simulate \\

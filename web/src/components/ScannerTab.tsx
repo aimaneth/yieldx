@@ -163,7 +163,7 @@ export function ScannerTab({
 
   return (
     <div className="space-y-8">
-      {/* Unboxed Morpho-style Vaults Hero */}
+      {/* Unboxed Vaults Hero */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex items-center gap-2.5">
@@ -192,7 +192,7 @@ export function ScannerTab({
         </div>
       </div>
 
-      {/* Unified Morpho Vaults Table Card */}
+      {/* Unified Vaults Table Card */}
       <div ref={tableTopRef} className="overflow-hidden rounded-2xl bg-surface">
         {/* Single Compact Borderless Toolbar */}
         <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -452,7 +452,7 @@ export function ScannerTab({
               </table>
             </div>
 
-            {/* Desktop Morpho-Grade Table (Virtualized Feel via Bounded Scroll + Sticky Header) */}
+            {/* Desktop Vaults Table (Bounded Scroll + Sticky Header) */}
             <div className="hidden max-h-[580px] overflow-auto overscroll-y-contain px-4 pb-2 md:block sm:px-6">
               <table className="w-full border-separate border-spacing-y-1 text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-surface">

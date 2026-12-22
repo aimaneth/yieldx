@@ -18,7 +18,7 @@ import { TokenAvatar } from "./TokenAvatar";
 import { useWallet } from "./WalletContext";
 import { fmtUsd } from "./types";
 
-const DEMO_ADDRESS = "0x0000000000000000000000000000000000000001";
+const LIVE_EXAMPLE_ADDRESS = "0xeaEA4Db6fedc542Aed31A6E25dA039610E89A8F1";
 
 export function WalletModal() {
   const {
@@ -177,7 +177,7 @@ export function WalletModal() {
                 </button>
               </div>
               <button
-                onClick={() => watchAddress(DEMO_ADDRESS)}
+                onClick={() => watchAddress(LIVE_EXAMPLE_ADDRESS)}
                 className="text-[11px] font-medium text-fgSecondary underline-offset-2 transition hover:text-fg hover:underline"
               >
                 Inspect live HyperCore address →

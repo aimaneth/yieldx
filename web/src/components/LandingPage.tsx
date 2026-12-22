@@ -58,7 +58,11 @@ export function LandingPage({ initialData = null }: { initialData?: MarketsPaylo
   const shortPnl = -spotPnl;
   const estYield1Y = Math.round(legUsd * (simApr / 100));
 
-  const topApr = markets.reduce((m, x) => Math.max(m, x.fundingAprPct), 0);
+  const liquidMarkets = markets.filter((x) => x.openInterestUsd >= 10_000_000);
+  const topApr = (liquidMarkets.length > 0 ? liquidMarkets : markets).reduce(
+    (m, x) => Math.max(m, x.fundingAprPct * 0.5),
+    0
+  );
 
   return (
     <div className="min-h-screen overflow-x-clip bg-canvas text-fg">
@@ -602,7 +606,7 @@ export function LandingPage({ initialData = null }: { initialData?: MarketsPaylo
                       }`}
                     >
                       {m.fundingAprPct > 0 ? "+" : ""}
-                      {m.fundingAprPct.toFixed(2)}%
+                      {(m.fundingAprPct * 0.5).toFixed(2)}%
                     </span>
                     <span className="font-mono text-[10px] text-fgMuted">
                       {fmtUsd(m.markPx, 2)}

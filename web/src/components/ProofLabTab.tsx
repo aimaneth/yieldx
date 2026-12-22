@@ -331,7 +331,7 @@ export function ProofLabTab({ data }: ProofLabTabProps) {
         </div>
       </div>
 
-      {/* 5 Judge Presets */}
+      {/* 5 Stress-Test Presets */}
       <div className="rounded-2xl bg-surface p-4 sm:p-6">
         <div className="mb-4">
           <h2 className="text-sm font-medium text-fg">Precompile &amp; CoinGecko Proof Lab</h2>
