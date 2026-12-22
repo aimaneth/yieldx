@@ -19,10 +19,12 @@ import { YieldXLogo } from "./YieldXLogo";
 
 const SECTIONS = [
   { id: "overview", label: "Overview" },
+  { id: "yxusd", label: "yxUSD & Strategies" },
   { id: "contracts", label: "Smart Contracts" },
+  { id: "security", label: "Security & Audits" },
   { id: "precompiles", label: "Precompile Adapters" },
   { id: "coingecko", label: "CoinGecko Risk Engine" },
-  { id: "api", label: "REST API Reference" },
+  { id: "api", label: "API & Live Feeds" },
   { id: "keeper", label: "Keeper & Deployment" },
   { id: "networks", label: "Networks & Addresses" },
 ] as const;
@@ -177,12 +179,12 @@ interface IHyperCoreCallback {
 const SWAP_CODE = `// When Elysium publishes /docs/el1read in the ArbOS upgrade:
 vault.setAdapters(officialEL1ReadAdapter, officialCoreWriterAdapter);`;
 
-const DEPLOY_CODE = `# 1. Run unit + fuzz tests (12/12 passing)
+const DEPLOY_CODE = `# 1. Run unit, exploit, fuzz & stateful invariant suite (59/59 passing)
 cd contracts
-forge test -vvv
+forge test -vv --fuzz-runs 512
 
-# 2. Deploy to Elysium Testnet (99801) & auto-update web/.env.local
-.\\deploy-testnet.ps1 -PrivateKey "0xYOUR_TESTNET_PRIVATE_KEY"
+# 2. Add PRIVATE_KEY=0x... to contracts/.env (gitignored), then deploy to Elysium Testnet (99801)
+.\\deploy-testnet.ps1
 
 # 3. Run the autonomous keeper in dry-run mode (no key needed)
 cd ..
@@ -192,8 +194,11 @@ node keeper/keeper.mjs --coin HYPE --dry-run
 $env:KEEPER_PRIVATE_KEY="0xYOUR_KEEPER_KEY"
 node keeper/keeper.mjs --coin HYPE --live`;
 
-const CURL_CODE = `# Live HIP-3 & HYPE markets + CoinGecko Elysium pools
+const CURL_CODE = `# Live HIP-3 & HYPE markets + CoinGecko Elysium pools + yxUSD & arb engine
 curl http://localhost:3000/api/markets
+
+# Live 20-level HyperCore L2 orderbook depth & slippage for any market
+curl "http://localhost:3000/api/l2?coin=HYPE"
 
 # Real Hyperliquid historical funding backtest (500 hrs)
 curl "http://localhost:3000/api/backtest?coin=HYPE&deposit=50000&days=21"
@@ -381,6 +386,95 @@ export function DocsPage() {
               </div>
             </section>
 
+            {/* 1.5 yxUSD & Vault Strategies */}
+            <section id="yxusd" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-4 sm:p-8">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-xl font-semibold tracking-tight text-fg">
+                  yxUSD &amp; Vault Strategies
+                </h2>
+                <span className="rounded-md bg-inset px-2 py-0.5 font-mono text-[10px] font-medium text-fgSecondary">
+                  ERC-4626 · Non-Rebasing
+                </span>
+              </div>
+
+              <p className="text-sm leading-relaxed text-fgSecondary">
+                <code className="font-mono text-fg">yxUSD</code> is YieldX&apos;s flagship
+                auto-rotating, yield-bearing dollar powered by{" "}
+                <code className="font-mono text-fg">YieldXMetaVault.sol</code>. Depositors supply{" "}
+                <code className="font-mono text-fg">USDC</code> once and receive non-rebasing{" "}
+                <code className="font-mono text-fg">yxUSD</code> receipt shares whose redeemable
+                USDC value grows automatically as hourly perpetual funding settles.
+              </p>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Flagship Meta-Vault</div>
+                  <div className="mt-1 font-semibold text-fg">yxUSD Auto-Vault</div>
+                  <p className="mt-1.5 leading-relaxed text-fgSecondary">
+                    Splits a single USDC deposit across up to 6 category-diverse positive-funding
+                    vaults using a water-fill allocator capped at{" "}
+                    <code className="font-mono text-fg">≤30%</code> per sleeve.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Single Asset</div>
+                  <div className="mt-1 font-semibold text-fg">Basis Vaults (yx*)</div>
+                  <p className="mt-1.5 leading-relaxed text-fgSecondary">
+                    Pairs 50% Elysium spot exposure (WHYPE or tokenized equities) with a matching 1×
+                    short HyperCore perp so directional price moves cancel out.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Zero Spot Pool</div>
+                  <div className="mt-1 font-semibold text-fg">Cross-HIP-3 Arb (yxARB-*)</div>
+                  <p className="mt-1.5 leading-relaxed text-fgSecondary">
+                    Pairs 1× Long + 1× Short perps across distinct HIP-3 venues on parity-verified
+                    assets (<code className="font-mono text-fg">≤150 bps</code> mark parity) to
+                    harvest the rate gap.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-inset p-4 text-xs leading-relaxed text-fgSecondary">
+                <strong className="text-fg">Health-Gated Auto-Rotation:</strong> Before allocating
+                or rebalancing, <code className="font-mono text-fg">YieldXMetaVault</code> queries
+                every sleeve&apos;s{" "}
+                <code className="font-mono text-fg">isHealthyForAllocation()</code> guard
+                (enforcing <code className="font-mono text-fg">EL1Read</code> freshness, CoinGecko{" "}
+                <code className="font-mono text-fg">≤150 bps</code> sequencer divergence, ±25bps
+                book depth, slippage limits, and callback gas escrow). If a market flips negative
+                or fails any check, <code className="font-mono text-fg">autoRotate()</code> pulls
+                capital out using full <code className="font-mono text-fg">redeem(shares)</code>{" "}
+                exits and redeploys into healthy positive-funding sleeves.
+              </div>
+
+              <div className="space-y-2.5">
+                <h3 className="text-sm font-medium text-fg">Fee Schedule &amp; Break-Even Math</h3>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {[
+                    ["Deposit Fee", "0%"],
+                    ["Withdraw Fee", "0%"],
+                    ["Management Fee", "0%"],
+                    ["Performance Fee", "10% yield only"],
+                  ].map(([label, val]) => (
+                    <div key={label} className="rounded-xl bg-inset p-3">
+                      <div className="text-[10px] uppercase tracking-wider text-fgMuted">
+                        {label}
+                      </div>
+                      <div className="mt-1 font-mono text-sm font-medium text-fg">{val}</div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs leading-relaxed text-fgMuted">
+                  Zero fee is ever charged on principal. Inside the deposit panel,{" "}
+                  <strong className="font-medium text-fgSecondary">Est. break-even</strong> divides
+                  estimated entry spread and live L2 orderbook slippage on the hedged leg by
+                  projected daily funding accrual so depositors see exact recovery time before
+                  signing.
+                </p>
+              </div>
+            </section>
+
             {/* 2. Smart Contracts */}
             <section id="contracts" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-4 sm:p-8">
               <h2 className="text-xl font-semibold tracking-tight text-fg">Smart Contracts</h2>
@@ -471,6 +565,92 @@ export function DocsPage() {
               </div>
             </section>
 
+            {/* 2.5 Security & Foundry Verification */}
+            <section id="security" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-4 sm:p-8">
+              <h2 className="text-xl font-semibold tracking-tight text-fg">
+                Security Architecture &amp; Foundry Verification
+              </h2>
+              <p className="text-sm leading-relaxed text-fgSecondary">
+                Every core contract (<code className="font-mono text-fg">YieldXVault</code>,{" "}
+                <code className="font-mono text-fg">YieldXMetaVault</code>,{" "}
+                <code className="font-mono text-fg">YieldXCrossVenueVault</code>, and{" "}
+                <code className="font-mono text-fg">YieldXVaultFactory</code>) is audited and
+                stress-tested against adversarial exploit scenarios, stateless fuzzing, and
+                multi-actor stateful invariants.
+              </p>
+
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                {[
+                  ["Foundry Suite", "59 / 59 Passing"],
+                  ["Stateful Invariants", "768,000 Calls"],
+                  ["Fuzz Runs / Property", "512 Runs"],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-xl bg-inset p-3.5 text-center sm:p-4">
+                    <div className="text-[10px] uppercase tracking-wider text-fgMuted">{label}</div>
+                    <div className="mt-1 font-mono text-xs font-semibold text-fg sm:text-base tabular-nums">
+                      {value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-separate border-spacing-y-1.5 text-left text-xs">
+                  <thead>
+                    <tr className="text-[10px] font-medium uppercase tracking-wider text-fgMuted">
+                      <th className="px-3 py-1.5">Hardening Guarantee</th>
+                      <th className="px-3 py-1.5">Protection Enforced</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      [
+                        "Reserved Perp Margin Lock",
+                        "Tracks reservedPerpMarginUsd() deducted from idleUsdc() while preserved in totalAssets(), preventing withdrawal margin-drain and rebalance leverage loops.",
+                      ],
+                      [
+                        "One-Leg Exposure Guard",
+                        "Extends checkAndDeleverage() in YieldXCrossVenueVault to unwind or protect a lone open leg in ONE_LEG_EXPOSED if the paired venue fails to fill.",
+                      ],
+                      [
+                        "Health-Gated Meta-Vault Rotation",
+                        "Enforces YieldXVault.isHealthyForAllocation() in preview and execution, and pulls full exits with redeem(shares) to prevent 1-wei ERC-4626 rounding reverts.",
+                      ],
+                      [
+                        "Callback Over-Fill Clamping",
+                        "Caps filledNotionalUsd to expected order notional and rejects replayed nonces with DuplicateCallbackNonce.",
+                      ],
+                      [
+                        "In-Flight Adapter Lock",
+                        "Blocks setAdapters() while an async intent is active and requires explicit bindHyperCoreAccount() before order emission.",
+                      ],
+                      [
+                        "Safe ERC-20 & Reentrancy Guards",
+                        "Uses low-level safe transfer/approve helpers and nonReentrant guards tested against malicious ReentrantERC20 callbacks.",
+                      ],
+                      [
+                        "Virtual Offset & Slippage Floor",
+                        "Uses ERC-4626 virtual share offset (1e6) against first-depositor inflation and oracle-anchored spot AMM slippage floors.",
+                      ],
+                      [
+                        "2-Step Ownership Transfer",
+                        "All vaults and YieldXVaultFactory enforce two-step transferOwnership + acceptOwnership to prevent accidental lockouts.",
+                      ],
+                    ].map(([title, desc]) => (
+                      <tr key={title} className="bg-row">
+                        <td className="rounded-l-xl px-3 py-2.5 font-medium text-fg whitespace-nowrap">
+                          {title}
+                        </td>
+                        <td className="rounded-r-xl px-3 py-2.5 text-fgSecondary leading-relaxed">
+                          {desc}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
             {/* 3. Precompile Adapters */}
             <section id="precompiles" className="scroll-mt-24 space-y-5 rounded-2xl bg-surface p-4 sm:p-8">
               <h2 className="text-xl font-semibold tracking-tight text-fg">
@@ -551,17 +731,49 @@ export function DocsPage() {
               </div>
             </section>
 
-            {/* 5. REST API Reference */}
+            {/* 5. API, Edge Caching & Live Feeds */}
             <section id="api" className="scroll-mt-24 space-y-4 rounded-2xl bg-surface p-4 sm:p-8">
-              <h2 className="text-xl font-semibold tracking-tight text-fg">REST API Reference</h2>
+              <h2 className="text-xl font-semibold tracking-tight text-fg">
+                API, Edge Caching &amp; Live Feeds
+              </h2>
               <p className="text-sm text-fgSecondary">
-                Next.js App Router endpoints powering live data, backtests, wallet verification, and
-                risk simulation. <code className="font-mono text-fg">GET /api/markets</code> also
-                returns computed <code className="font-mono text-fg">yxUsd</code> meta-vault
-                allocations and parity-verified{" "}
-                <code className="font-mono text-fg">crossVenueArbs</code> pairs with zero extra
-                upstream subrequests.
+                Next.js App Router endpoints powering live data, L2 orderbooks, backtests, wallet
+                verification, and risk simulation.{" "}
+                <code className="font-mono text-fg">GET /api/markets</code> also returns computed{" "}
+                <code className="font-mono text-fg">yxUsd</code> meta-vault allocations and
+                parity-verified <code className="font-mono text-fg">crossVenueArbs</code> pairs
+                with zero extra upstream subrequests.
               </p>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">First Paint</div>
+                  <div className="mt-1 font-medium text-fg">SSR Hydration</div>
+                  <p className="mt-1 leading-relaxed text-fgSecondary">
+                    <code className="font-mono text-fg">/</code> and{" "}
+                    <code className="font-mono text-fg">/app</code> preload initial snapshots on the
+                    server (2500ms budget) for zero-skeleton load.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Global Cache</div>
+                  <div className="mt-1 font-medium text-fg">Cloudflare Edge SWR</div>
+                  <p className="mt-1 leading-relaxed text-fgSecondary">
+                    <code className="font-mono text-fg">caches.default</code> + in-memory SWR (
+                    <code className="font-mono text-fg">s-maxage=15, swr=60</code>), strictly under
+                    the 50-subrequest limit.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-inset p-4 text-xs">
+                  <div className="font-mono text-[10px] uppercase text-fgMuted">Streaming</div>
+                  <div className="mt-1 font-medium text-fg">Hyperliquid WebSocket</div>
+                  <p className="mt-1 leading-relaxed text-fgSecondary">
+                    Subscribes directly to <code className="font-mono text-fg">allMids</code> (1Hz
+                    batched flush, auto-paused when tab is hidden).
+                  </p>
+                </div>
+              </div>
+
               <CodeBlock code={CURL_CODE} lang="bash · curl" />
             </section>
 
