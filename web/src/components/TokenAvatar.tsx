@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface TokenAvatarProps {
   src?: string | null;
@@ -11,11 +11,14 @@ interface TokenAvatarProps {
 
 export function TokenAvatar({ src, symbol, size = 24, className = "" }: TokenAvatarProps) {
   const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
     setFailed(false);
-    setLoaded(false);
+    // Catch images that already errored during SSR before React hydrated onError
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth === 0) {
+      setFailed(true);
+    }
   }, [src]);
 
   const label = (symbol || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
@@ -41,14 +44,13 @@ export function TokenAvatar({ src, symbol, size = 24, className = "" }: TokenAva
       <span aria-hidden="true">{label}</span>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
+        ref={imgRef}
         src={src}
         alt={symbol}
         width={size}
         height={size}
-        onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
-        style={{ opacity: loaded ? 1 : 0 }}
-        className="absolute inset-0 h-full w-full rounded-full object-cover transition-opacity duration-150"
+        className="absolute inset-0 h-full w-full rounded-full object-cover"
         loading="eager"
         decoding="async"
       />
