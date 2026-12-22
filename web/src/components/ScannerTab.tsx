@@ -222,8 +222,8 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
 
       {/* All Perpetual Markets & Cross-Venue Funding Arb Explorer */}
       <div ref={tableTopRef} className="rounded-2xl bg-surface p-3.5 sm:p-6">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 sm:mb-4">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="mb-3 flex flex-col gap-2.5 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
             <div>
               <h2 className="text-sm font-medium text-fg">
                 {viewMode === "perps" ? "All Perpetual Markets" : "Cross-HIP-3 Funding Arb"}
@@ -234,14 +234,20 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
                   : `${filteredArbs.length} parity-verified pairs · zero spot pool required`}
               </p>
             </div>
-            <div className="inline-flex gap-1 rounded-xl bg-inset p-1">
+            <span className="shrink-0 rounded-full bg-inset px-2.5 py-1 text-[10px] text-fgSecondary sm:hidden">
+              {data.hyperliquid.cached ? "Cached 12s" : "Live"}
+            </span>
+          </div>
+
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="grid w-full grid-cols-2 gap-1 rounded-xl bg-inset p-1 sm:inline-flex sm:w-auto">
               <button
                 type="button"
                 onClick={() => {
                   setViewMode("perps");
                   setPage(1);
                 }}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition sm:py-1 ${
                   viewMode === "perps" ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
                 }`}
               >
@@ -253,17 +259,17 @@ export function ScannerTab({ data, onSelectMarket, onSelectArb }: ScannerTabProp
                   setViewMode("arb");
                   setPage(1);
                 }}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition sm:py-1 ${
                   viewMode === "arb" ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
                 }`}
               >
                 Funding Arb ({arbs.length})
               </button>
             </div>
+            <span className="hidden rounded-full bg-inset px-3 py-1 text-[11px] text-fgSecondary sm:inline">
+              {data.hyperliquid.cached ? "Cached 12s" : "Live"}
+            </span>
           </div>
-          <span className="rounded-full bg-inset px-2.5 py-1 text-[10px] text-fgSecondary sm:px-3 sm:text-[11px]">
-            {data.hyperliquid.cached ? "Cached 12s" : "Live"}
-          </span>
         </div>
 
         {viewMode === "arb" ? (

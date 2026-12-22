@@ -246,7 +246,7 @@ export function CrossVenueArbView({
       {/* Module 2: Sub-Tabbed Detail Card */}
       <div className="space-y-5 rounded-2xl bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1">
+          <div className="flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1">
             {(
               [
                 { id: "legs", label: "Spread & Legs" },
@@ -258,7 +258,7 @@ export function CrossVenueArbView({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-medium transition sm:px-3.5 sm:text-xs ${
                   subTab === t.id ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
                 }`}
               >

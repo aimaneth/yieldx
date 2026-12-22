@@ -489,14 +489,14 @@ export function LandingPage() {
               <div className="grid gap-3 md:grid-cols-2">
                 <Link
                   href="/app?vault=yxUSD"
-                  className="group flex items-center justify-between gap-4 rounded-2xl bg-surface p-5 transition hover:bg-elevated sm:p-6"
+                  className="group flex flex-col gap-3 rounded-2xl bg-surface p-4 transition hover:bg-elevated sm:flex-row sm:items-center sm:justify-between sm:p-6"
                 >
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cta text-ctaFg">
-                      <YieldXLogo className="h-5 w-5" />
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cta text-ctaFg sm:h-11 sm:w-11">
+                      <YieldXLogo className="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <span className="text-sm font-semibold text-fg">
                           yxUSD Auto Rotating Dollar
                         </span>
@@ -507,33 +507,34 @@ export function LandingPage() {
                           Meta Vault
                         </span>
                       </div>
-                      <p className="mt-1 truncate text-xs text-fgMuted">
+                      <p className="mt-0.5 truncate text-xs text-fgMuted sm:mt-1">
                         Auto allocates across {data.yxUsd.activeSleevesCount} liquid positive funding
                         vaults
                       </p>
                     </div>
                   </div>
-                  <div className="shrink-0 text-right font-mono tabular-nums">
+                  <div className="flex items-baseline justify-between font-mono tabular-nums sm:block sm:shrink-0 sm:text-right">
+                    <div className="text-[10px] text-fgMuted sm:hidden">Net blended APR</div>
                     <div className="text-lg font-semibold text-success sm:text-xl">
                       +{data.yxUsd.blendedAprPct.toFixed(2)}%
                     </div>
-                    <div className="text-[10px] text-fgMuted">Net blended APR</div>
+                    <div className="hidden text-[10px] text-fgMuted sm:block">Net blended APR</div>
                   </div>
                 </Link>
 
                 {data.crossVenueArbs[0] && (
                   <Link
                     href={`/app?vault=${encodeURIComponent(data.crossVenueArbs[0].id)}`}
-                    className="group flex items-center justify-between gap-4 rounded-2xl bg-surface p-5 transition hover:bg-elevated sm:p-6"
+                    className="group flex flex-col gap-3 rounded-2xl bg-surface p-4 transition hover:bg-elevated sm:flex-row sm:items-center sm:justify-between sm:p-6"
                   >
-                    <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex min-w-0 items-center gap-3">
                       <TokenAvatar
                         src={data.crossVenueArbs[0].logoUrl}
                         symbol={data.crossVenueArbs[0].canonicalSymbol}
-                        size={44}
+                        size={38}
                       />
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           <span className="text-sm font-semibold text-fg">
                             Cross Venue Funding Arbitrage
                           </span>
@@ -541,18 +542,19 @@ export function LandingPage() {
                             {data.crossVenueArbs.length} Pairs
                           </span>
                         </div>
-                        <p className="mt-1 truncate text-xs text-fgMuted">
+                        <p className="mt-0.5 truncate text-xs text-fgMuted sm:mt-1">
                           Top spread: {data.crossVenueArbs[0].canonicalSymbol} on{" "}
                           {data.crossVenueArbs[0].longLeg.dex} and{" "}
                           {data.crossVenueArbs[0].shortLeg.dex}
                         </p>
                       </div>
                     </div>
-                    <div className="shrink-0 text-right font-mono tabular-nums">
+                    <div className="flex items-baseline justify-between font-mono tabular-nums sm:block sm:shrink-0 sm:text-right">
+                      <div className="text-[10px] text-fgMuted sm:hidden">Net spread APR</div>
                       <div className="text-lg font-semibold text-success sm:text-xl">
                         +{data.crossVenueArbs[0].netSpreadAprPct.toFixed(2)}%
                       </div>
-                      <div className="text-[10px] text-fgMuted">Net spread APR</div>
+                      <div className="hidden text-[10px] text-fgMuted sm:block">Net spread APR</div>
                     </div>
                   </Link>
                 )}

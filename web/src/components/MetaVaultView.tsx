@@ -280,7 +280,7 @@ export function MetaVaultView({
       {/* Module 2: Sub-Tabbed Detail Card */}
       <div className="space-y-5 rounded-2xl bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="inline-flex gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1">
+          <div className="flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1">
             {(
               [
                 { id: "allocation", label: "Live Allocation" },
@@ -292,7 +292,7 @@ export function MetaVaultView({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-medium transition sm:px-3.5 sm:text-xs ${
                   subTab === t.id ? "bg-cta text-ctaFg" : "text-fgSecondary hover:text-fg"
                 }`}
               >
@@ -414,88 +414,105 @@ export function MetaVaultView({
                     key={s.coin}
                     onMouseEnter={() => setHoveredCoin(s.coin)}
                     onMouseLeave={() => setHoveredCoin(null)}
-                    className={`flex flex-wrap items-center gap-3 rounded-xl p-3.5 transition sm:flex-nowrap sm:p-4 ${
+                    className={`flex flex-col gap-2.5 rounded-xl p-3.5 transition sm:flex-row sm:items-center sm:gap-3 sm:p-4 ${
                       isHovered ? "bg-elevated" : "bg-inset"
                     } ${isExcluded ? "opacity-60" : ""}`}
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor: isExcluded
-                            ? "var(--danger)"
-                            : SEGMENT_TONES[idx % SEGMENT_TONES.length],
-                        }}
-                      />
-                      <TokenAvatar src={s.logoUrl} symbol={s.symbol} size={28} />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-semibold text-fg">{s.symbol}</span>
-                          <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase text-fgSecondary">
-                            {s.dex}
-                          </span>
-                          <span className="hidden rounded bg-surface px-1.5 py-0.5 text-[9px] text-fgMuted sm:inline">
-                            {CATEGORY_SHORT_LABEL[s.category]}
-                          </span>
-                          {isExcluded && (
-                            <span
-                              className="rounded px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase text-danger"
-                              style={{ backgroundColor: "var(--danger-bg)" }}
-                            >
-                              Auto-Exited
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-0.5 font-mono text-[10px] text-fgMuted tabular-nums">
-                          {proMode
-                            ? `OI ${fmtCompactUsd(s.openInterestUsd)} · Cap ${fmtCompactUsd(s.safeCapUsd)}`
-                            : `Your split: ${fmtUsd(Math.round((depositUsd * weight) / 100))}`}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex w-full items-center gap-3 sm:w-40">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface">
-                        <div
-                          className="h-full rounded-full transition-all duration-300"
+                    {/* Row 1 on mobile: asset info left, APR + weight right */}
+                    <div className="flex min-w-0 flex-1 items-center justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{
-                            width: `${Math.min(100, (weight / Math.max(strategy.maxSleeveWeightPct, weight, 1)) * 100)}%`,
                             backgroundColor: isExcluded
                               ? "var(--danger)"
                               : SEGMENT_TONES[idx % SEGMENT_TONES.length],
                           }}
                         />
+                        <TokenAvatar src={s.logoUrl} symbol={s.symbol} size={28} />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-semibold text-fg">{s.symbol}</span>
+                            <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase text-fgSecondary">
+                              {s.dex}
+                            </span>
+                            <span className="hidden rounded bg-surface px-1.5 py-0.5 text-[9px] text-fgMuted sm:inline">
+                              {CATEGORY_SHORT_LABEL[s.category]}
+                            </span>
+                            {isExcluded && (
+                              <span
+                                className="rounded px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase text-danger"
+                                style={{ backgroundColor: "var(--danger-bg)" }}
+                              >
+                                Exited
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 truncate font-mono text-[10px] text-fgMuted tabular-nums">
+                            {proMode
+                              ? `OI ${fmtCompactUsd(s.openInterestUsd)} · Cap ${fmtCompactUsd(s.safeCapUsd)}`
+                              : `Split: ${fmtUsd(Math.round((depositUsd * weight) / 100))}`}
+                          </div>
+                        </div>
                       </div>
-                      <span className="w-9 text-right font-mono text-xs font-medium text-fg tabular-nums">
-                        {weight}%
-                      </span>
+
+                      <div className="shrink-0 text-right font-mono tabular-nums sm:hidden">
+                        <div
+                          className={`text-xs font-semibold ${
+                            isExcluded ? "text-danger line-through" : "text-success"
+                          }`}
+                        >
+                          +{s.fundingAprPct.toFixed(2)}%
+                        </div>
+                        <div className="text-[10px] text-fgMuted">{weight}%</div>
+                      </div>
                     </div>
 
-                    <div className="ml-auto flex items-center gap-2">
-                      <span
-                        className={`font-mono text-xs font-semibold tabular-nums ${
-                          isExcluded ? "text-danger line-through" : "text-success"
-                        }`}
-                      >
-                        +{s.fundingAprPct.toFixed(2)}%
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSimulatedExcludedCoin((prev) => (prev === s.coin ? null : s.coin))
-                        }
-                        className="hidden rounded-lg bg-surface px-2 py-1.5 text-[10px] font-medium text-fgSecondary transition hover:bg-cta hover:text-ctaFg sm:inline-flex"
-                      >
-                        {isExcluded ? "Restore" : "Drop"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSelectSleeve(s.coin)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1.5 text-[11px] font-medium text-fg transition hover:bg-elevated"
-                      >
-                        Inspect
-                        <ArrowUpRight className="h-3 w-3" />
-                      </button>
+                    {/* Row 2 on mobile: progress bar + Drop/Inspect chips */}
+                    <div className="flex items-center gap-2.5 sm:w-auto sm:gap-3">
+                      <div className="flex flex-1 items-center gap-2 sm:w-36 sm:flex-none">
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${Math.min(100, (weight / Math.max(strategy.maxSleeveWeightPct, weight, 1)) * 100)}%`,
+                              backgroundColor: isExcluded
+                                ? "var(--danger)"
+                                : SEGMENT_TONES[idx % SEGMENT_TONES.length],
+                            }}
+                          />
+                        </div>
+                        <span className="hidden w-9 text-right font-mono text-xs font-medium text-fg tabular-nums sm:inline">
+                          {weight}%
+                        </span>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                        <span
+                          className={`hidden font-mono text-xs font-semibold tabular-nums sm:inline ${
+                            isExcluded ? "text-danger line-through" : "text-success"
+                          }`}
+                        >
+                          +{s.fundingAprPct.toFixed(2)}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSimulatedExcludedCoin((prev) => (prev === s.coin ? null : s.coin))
+                          }
+                          className="rounded-lg bg-surface px-2.5 py-1.5 text-[10px] font-medium text-fgSecondary transition hover:bg-cta hover:text-ctaFg"
+                        >
+                          {isExcluded ? "Restore" : "Drop"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSelectSleeve(s.coin)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-1.5 text-[10px] font-medium text-fg transition hover:bg-elevated sm:text-[11px]"
+                        >
+                          Inspect
+                          <ArrowUpRight className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

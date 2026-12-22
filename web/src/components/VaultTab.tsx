@@ -185,6 +185,15 @@ export function VaultTab({
   const [txExplorerUrl, setTxExplorerUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!mobileSheetOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileSheetOpen]);
+
+  useEffect(() => {
     if (isMetaMode || activeArb) {
       setBtLoading(false);
       return;
@@ -961,17 +970,23 @@ export function VaultTab({
             </div>
           )}
 
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 sm:w-44 sm:flex-none">
+          {onOpenSearch && (
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-surface px-3 text-[11px] text-fgMuted transition hover:bg-elevated sm:hidden"
+            >
+              <Search className="h-3 w-3 shrink-0" />
+              <span className="truncate">Search {data.hyperliquid.markets.length} vaults…</span>
+            </button>
+          )}
+
+          <div className={`min-w-0 flex-1 items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 sm:flex sm:w-44 sm:flex-none ${onOpenSearch ? "hidden" : "flex"}`}>
             <Search className="h-3 w-3 shrink-0 text-fgMuted" />
             <input
               type="text"
               value={pickerQuery}
               onChange={(e) => setPickerQuery(e.target.value)}
-              onFocus={() => {
-                if (onOpenSearch && !pickerQuery) {
-                  // Allow inline typing cleanly; command palette opens from header or ⌘K
-                }
-              }}
               placeholder={`Filter ${data.hyperliquid.markets.length}...`}
               className="min-w-0 flex-1 bg-transparent text-[11px] text-fg placeholder:text-fgMuted outline-none"
             />
@@ -1345,7 +1360,7 @@ export function VaultTab({
           {/* Module 2: Unified Sub-Tabbed Detail Card (Performance | How It Hedges | Live Depth) */}
           <div className="space-y-5 rounded-2xl bg-surface p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex gap-1 rounded-xl bg-inset p-1">
+              <div className="flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-xl bg-inset p-1">
                 {([
                   { id: "performance", label: "Performance" },
                   { id: "hedging", label: "How It Hedges" },
@@ -1354,7 +1369,7 @@ export function VaultTab({
                   <button
                     key={t.id}
                     onClick={() => setSubTab(t.id)}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-medium transition sm:px-3.5 sm:text-xs ${
                       subTab === t.id
                         ? "bg-cta text-ctaFg"
                         : "text-fgSecondary hover:text-fg"
@@ -1547,8 +1562,8 @@ export function VaultTab({
         </div>
       </div>
 
-      {/* Mobile Sticky Action Bar */}
-      <div className="fixed inset-x-0 bottom-[74px] z-30 px-4 lg:hidden">
+      {/* Mobile Sticky Action Bar (safe-area aware above bottom nav on phones, docked on tablet) */}
+      <div className="fixed inset-x-0 bottom-[calc(68px+max(0.75rem,env(safe-area-inset-bottom))+8px)] z-30 px-4 md:bottom-4 lg:hidden">
         <div className="mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-elevated p-3 shadow-2xl">
           <div className="pl-1">
             <div className="text-[10px] uppercase tracking-wider text-fgMuted">
@@ -1582,6 +1597,7 @@ export function VaultTab({
             className="max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-surface p-5 shadow-2xl pb-safe sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-elevated" />
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 {isMetaMode ? (

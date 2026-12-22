@@ -138,7 +138,7 @@ export function Header({
           <button
             onClick={onOpenGuide}
             aria-label="How it works"
-            className="flex items-center gap-1.5 rounded-xl bg-surface p-2 text-xs font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg sm:px-3"
+            className="hidden items-center gap-1.5 rounded-xl bg-surface p-2 text-xs font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg sm:flex sm:px-3"
           >
             <HelpCircle className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Guide</span>

@@ -111,6 +111,7 @@ export function TxModal({
         className="w-full max-w-md rounded-t-3xl bg-surface p-6 shadow-2xl pb-safe md:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-elevated md:hidden" />
         <div className="mb-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             {useBrandIcon ? (
