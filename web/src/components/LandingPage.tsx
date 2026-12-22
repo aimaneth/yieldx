@@ -26,11 +26,11 @@ import { fmtCompactUsd, fmtUsd, type MarketsPayload } from "./types";
 import { usePwa } from "./usePwa";
 import { useTheme } from "./useTheme";
 
-export function LandingPage() {
+export function LandingPage({ initialData = null }: { initialData?: MarketsPayload | null }) {
   const { theme, toggleTheme } = useTheme();
   const { canInstall, promptInstall } = usePwa();
   const { address, isVerified, openModal } = useWallet();
-  const [data, setData] = useState<MarketsPayload | null>(null);
+  const [data, setData] = useState<MarketsPayload | null>(initialData);
   const [guideOpen, setGuideOpen] = useState(false);
 
   const [simCoin, setSimCoin] = useState("HYPE");
@@ -38,11 +38,12 @@ export function LandingPage() {
   const [movePct, setMovePct] = useState(15);
 
   useEffect(() => {
-    fetch("/api/markets", { cache: "no-store" })
+    if (initialData) return;
+    fetch("/api/markets")
       .then((r) => r.json())
       .then((j) => setData(j))
       .catch(() => {});
-  }, []);
+  }, [initialData]);
 
   const markets = data?.hyperliquid.markets ?? [];
   const simCoins = ["HYPE", "BTC", "xyz:NVDA", "xyz:SP500", "xyz:GOLD", "xyz:TSLA"];

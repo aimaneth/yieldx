@@ -565,8 +565,8 @@ export async function fetchHip3Markets(): Promise<{
       return b.openInterestUsd - a.openInterestUsd;
     });
 
-    // Pre-fetch live 20-level L2 book ONLY for top 12 flagship coins (Cloudflare 50-subrequest safe)
-    const l2Targets = markets.filter((m) => m.featured).slice(0, 12);
+    // Pre-fetch live 20-level L2 book ONLY for top 4 flagship coins (fast cold start; others lazy-load via /api/l2)
+    const l2Targets = markets.filter((m) => m.featured).slice(0, 4);
     const l2Results = await Promise.all(l2Targets.map((m) => fetchSingleL2Book(m.coin)));
     l2Targets.forEach((m, i) => {
       m.l2 = l2Results[i];

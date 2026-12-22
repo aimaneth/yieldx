@@ -41,8 +41,11 @@ export function DitherBackground({ variant = "hero", className = "" }: DitherBac
     let rgbField: Uint8ClampedArray | null = null;
     let lumaField: Float32Array | null = null;
     let edgeField: Float32Array | null = null;
+    let imgData: ImageData | null = null;
+    let isVisible = true;
     let isLight = document.documentElement.classList.contains("light");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isSmallMobile = window.innerWidth < 640;
 
     const img = new Image();
     img.decoding = "async";
@@ -131,18 +134,19 @@ export function DitherBackground({ variant = "hero", className = "" }: DitherBac
       rgbField = rgb;
       lumaField = luma;
       edgeField = edge;
+      imgData = ctx.createImageData(cols, rows);
     };
 
     const drawFrame = (timeSec: number) => {
       if (cols === 0 || rows === 0) return;
 
-      if (!rgbField || !lumaField || !edgeField) {
+      if (!rgbField || !lumaField || !edgeField || !imgData) {
         ctx.clearRect(0, 0, cols, rows);
         return;
       }
 
-      const imgData = ctx.createImageData(cols, rows);
       const out = imgData.data;
+      out.fill(0);
       const invCols = 1 / Math.max(1, cols);
       const invRows = 1 / Math.max(1, rows);
       const isHero = variant === "hero";
@@ -249,11 +253,23 @@ export function DitherBackground({ variant = "hero", className = "" }: DitherBac
     };
     window.addEventListener("resize", onResize);
 
-    if (!reducedMotion) {
+    let visObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      visObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isVisible = Boolean(entry?.isIntersecting);
+        },
+        { threshold: 0 }
+      );
+      visObserver.observe(canvas);
+    }
+
+    if (!reducedMotion && !isSmallMobile) {
       let lastDraw = 0;
       const loop = (now: number) => {
         if (disposed) return;
-        if (imageReady && !document.hidden && now - lastDraw > 85) {
+        if (imageReady && isVisible && !document.hidden && now - lastDraw > 85) {
           drawFrame(now / 1000);
           lastDraw = now;
         }
@@ -267,6 +283,7 @@ export function DitherBackground({ variant = "hero", className = "" }: DitherBac
       cancelAnimationFrame(rafId);
       window.clearTimeout(resizeTimer);
       observer.disconnect();
+      visObserver?.disconnect();
       window.removeEventListener("resize", onResize);
     };
   }, [variant]);

@@ -1,7 +1,14 @@
 import { Suspense } from "react";
 import { YieldXApp } from "@/components/YieldXApp";
+import { getMarketsSnapshot } from "@/lib/markets";
 
-export default function AppRoutePage() {
+export const dynamic = "force-dynamic";
+
+export default async function AppRoutePage() {
+  const initialData = await getMarketsSnapshot({ timeoutMs: 2500 })
+    .then((r) => r?.data ?? null)
+    .catch(() => null);
+
   return (
     <Suspense
       fallback={
@@ -10,7 +17,7 @@ export default function AppRoutePage() {
         </div>
       }
     >
-      <YieldXApp />
+      <YieldXApp initialData={initialData} />
     </Suspense>
   );
 }

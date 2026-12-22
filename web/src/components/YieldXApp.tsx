@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Briefcase, FlaskConical, Radar, Vault } from "lucide-react";
 import type { Hip3Market } from "@/lib/hyperliquid";
@@ -11,31 +12,48 @@ import {
   type PortfolioState,
   type VaultPosition,
 } from "@/lib/portfolio";
-import { CommandPalette } from "./CommandPalette";
-import { GuideModal } from "./GuideModal";
 import { Header } from "./Header";
-import { PortfolioTab } from "./PortfolioTab";
-import { ProofLabTab } from "./ProofLabTab";
-import { ScannerTab } from "./ScannerTab";
 import { ToastStack, type ToastItem } from "./ToastBanner";
 import { TokenAvatar } from "./TokenAvatar";
+import { useLiveHyperliquidWs } from "./useLiveHyperliquidWs";
 import { VaultTab } from "./VaultTab";
 import { useWallet } from "./WalletContext";
 import type { MarketsPayload } from "./types";
 import { usePwa } from "./usePwa";
 import { useTheme } from "./useTheme";
 
+const TabSkeleton = () => <div className="h-96 animate-pulse rounded-2xl bg-surface" />;
+
+const ScannerTab = dynamic(() => import("./ScannerTab").then((m) => m.ScannerTab), {
+  loading: TabSkeleton,
+});
+const PortfolioTab = dynamic(() => import("./PortfolioTab").then((m) => m.PortfolioTab), {
+  loading: TabSkeleton,
+});
+const ProofLabTab = dynamic(() => import("./ProofLabTab").then((m) => m.ProofLabTab), {
+  loading: TabSkeleton,
+});
+const GuideModal = dynamic(() => import("./GuideModal").then((m) => m.GuideModal), {
+  ssr: false,
+});
+const CommandPalette = dynamic(
+  () => import("./CommandPalette").then((m) => m.CommandPalette),
+  { ssr: false }
+);
+
 type TabId = "vault" | "scanner" | "portfolio" | "proof";
 
-export function YieldXApp() {
+export function YieldXApp({ initialData = null }: { initialData?: MarketsPayload | null }) {
   const searchParams = useSearchParams();
   const { theme, toggleTheme } = useTheme();
   const { canInstall, promptInstall } = usePwa();
   const { address } = useWallet();
 
-  const [data, setData] = useState<MarketsPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<MarketsPayload | null>(initialData);
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
+  const lastFetchedRef = useRef<number>(initialData ? Date.now() : 0);
+  const { mids: liveMids, connected: wsLive } = useLiveHyperliquidWs(Boolean(data));
   const [tab, setTab] = useState<TabId>("vault");
   const [selectedCoin, setSelectedCoin] = useState<string>("yxUSD");
   const [depositUsd, setDepositUsd] = useState<number>(50_000);
@@ -198,13 +216,15 @@ export function YieldXApp() {
     savePortfolio(empty, address);
   }
 
-  const loadMarkets = useCallback(async () => {
+  const loadMarkets = useCallback(async (force = false) => {
     setLoading(true);
     try {
-      const res = await fetch("/api/markets", { cache: "no-store" });
+      const url = force ? `/api/markets?t=${Date.now()}` : "/api/markets";
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as MarketsPayload;
       setData(json);
+      lastFetchedRef.current = Date.now();
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load market data");
@@ -214,13 +234,58 @@ export function YieldXApp() {
   }, []);
 
   useEffect(() => {
-    loadMarkets();
-    const id = setInterval(loadMarkets, 30_000);
-    return () => clearInterval(id);
-  }, [loadMarkets]);
+    if (!initialData) {
+      loadMarkets(false);
+    }
+    const id = setInterval(() => {
+      if (!document.hidden) {
+        loadMarkets(false);
+      }
+    }, 30_000);
+    const onVis = () => {
+      if (!document.hidden && Date.now() - lastFetchedRef.current > 15_000) {
+        loadMarkets(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [initialData, loadMarkets]);
+
+  const liveData = useMemo<MarketsPayload | null>(() => {
+    if (!data) return null;
+    const keys = Object.keys(liveMids);
+    if (keys.length === 0) return data;
+
+    let anyChanged = false;
+    const nextMarkets = data.hyperliquid.markets.map((m) => {
+      const liveMid = liveMids[m.coin];
+      if (!liveMid || liveMid <= 0 || liveMid === m.midPx) return m;
+      anyChanged = true;
+      const basisBps =
+        m.oraclePx > 0 ? Number((((liveMid - m.oraclePx) / m.oraclePx) * 10_000).toFixed(2)) : m.basisBps;
+      return {
+        ...m,
+        markPx: liveMid,
+        midPx: liveMid,
+        basisBps,
+      };
+    });
+
+    if (!anyChanged) return data;
+    return {
+      ...data,
+      hyperliquid: {
+        ...data.hyperliquid,
+        markets: nextMarkets,
+      },
+    };
+  }, [data, liveMids]);
 
   const selectedMarket: Hip3Market | undefined =
-    data?.hyperliquid.markets.find((m) => m.coin === selectedCoin) ?? data?.hyperliquid.markets[0];
+    liveData?.hyperliquid.markets.find((m) => m.coin === selectedCoin) ?? liveData?.hyperliquid.markets[0];
 
   const activePositionsCount = Object.values(portfolio.positions).filter((p) => p.shares > 0).length;
 
@@ -240,9 +305,9 @@ export function YieldXApp() {
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-fg">
       <Header
-        data={data}
+        data={liveData}
         loading={loading}
-        onRefresh={loadMarkets}
+        onRefresh={() => loadMarkets(true)}
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenGuide={() => setGuideOpen(true)}
@@ -280,20 +345,26 @@ export function YieldXApp() {
             ))}
           </div>
 
-          {data && (
+          {liveData && (
             <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-fgMuted tabular-nums">
+              {wsLive && (
+                <span className="inline-flex items-center gap-1.5 text-success">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
+                  Live
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5">
-                <TokenAvatar src={data.coingecko.tokenLogos?.hype} symbol="HYPE" size={16} />
+                <TokenAvatar src={liveData.coingecko.tokenLogos?.hype} symbol="HYPE" size={16} />
                 HYPE{" "}
                 <strong className="font-medium text-fg">
-                  ${data.coingecko.referencePrices.hypeUsd.toFixed(2)}
+                  ${(liveMids["HYPE"] ?? liveData.coingecko.referencePrices.hypeUsd).toFixed(2)}
                 </strong>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <TokenAvatar src={data.coingecko.tokenLogos?.whype} symbol="WHYPE" size={16} />
+                <TokenAvatar src={liveData.coingecko.tokenLogos?.whype} symbol="WHYPE" size={16} />
                 WHYPE{" "}
                 <strong className="font-medium text-fg">
-                  ${data.coingecko.referencePrices.whypeUsd.toFixed(2)}
+                  ${liveData.coingecko.referencePrices.whypeUsd.toFixed(2)}
                 </strong>
               </span>
             </div>
@@ -309,7 +380,7 @@ export function YieldXApp() {
           </div>
         )}
 
-        {!data && loading ? (
+        {!liveData && loading ? (
           <div className="grid gap-4 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-8">
               <div className="h-44 animate-pulse rounded-2xl bg-surface" />
@@ -318,11 +389,11 @@ export function YieldXApp() {
             <div className="hidden h-96 animate-pulse rounded-2xl bg-surface lg:col-span-4 lg:block" />
           </div>
         ) : (
-          data && (
+          liveData && (
             <>
               {tab === "vault" && selectedMarket && (
                 <VaultTab
-                  data={data}
+                  data={liveData}
                   selectedCoin={selectedCoin}
                   selectedMarket={selectedMarket}
                   onSelectTicker={setSelectedCoin}
@@ -343,7 +414,7 @@ export function YieldXApp() {
               )}
               {tab === "scanner" && (
                 <ScannerTab
-                  data={data}
+                  data={liveData}
                   onSelectMarket={(m) => {
                     setSelectedCoin(m.coin);
                     switchTab("vault");
@@ -356,7 +427,7 @@ export function YieldXApp() {
               )}
               {tab === "portfolio" && (
                 <PortfolioTab
-                  data={data}
+                  data={liveData}
                   portfolio={portfolio}
                   onManageVault={(coin) => {
                     setSelectedCoin(coin);
@@ -365,7 +436,7 @@ export function YieldXApp() {
                   onClearPortfolio={clearPortfolio}
                 />
               )}
-              {tab === "proof" && <ProofLabTab data={data} />}
+              {tab === "proof" && <ProofLabTab data={liveData} />}
             </>
           )
         )}
@@ -415,12 +486,12 @@ export function YieldXApp() {
         </div>
       </nav>
 
-      <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
-      {data && (
+      {guideOpen && <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />}
+      {searchOpen && liveData && (
         <CommandPalette
           open={searchOpen}
           onClose={() => setSearchOpen(false)}
-          data={data}
+          data={liveData}
           watchlist={watchlist}
           onToggleWatchlist={toggleWatchlist}
           onSelectVault={(coin) => {

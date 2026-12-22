@@ -23,13 +23,79 @@ interface PortfolioTabProps {
   onClearPortfolio: () => void;
 }
 
+const MAX_ELAPSED_SEC = 30 * 24 * 3600;
+
+function calcAccrued(shares: number, apr: number, updatedAt: string, nowMs: number): number {
+  if (shares <= 0 || apr <= 0) return 0;
+  const ts = Date.parse(updatedAt);
+  if (!Number.isFinite(ts)) return 0;
+  const elapsedSec = Math.min(MAX_ELAPSED_SEC, Math.max(0, (nowMs - ts) / 1000));
+  const yearlyUsd = (shares / 2) * (apr / 100);
+  return yearlyUsd * (elapsedSec / 31_536_000);
+}
+
+function LiveTotalAccrued({
+  items,
+}: {
+  items: Array<{ shares: number; apr: number; updatedAt: string }>;
+}) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const hasYield = items.some((i) => i.shares > 0 && i.apr > 0);
+
+  useEffect(() => {
+    if (!hasYield) return;
+    const id = setInterval(() => {
+      if (!document.hidden) setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(id);
+  }, [hasYield]);
+
+  if (!hasYield) return null;
+  const total = items.reduce((acc, i) => acc + calcAccrued(i.shares, i.apr, i.updatedAt, nowMs), 0);
+  if (total <= 0) return null;
+
+  return (
+    <span className="font-mono font-medium text-success tabular-nums">
+      +{fmtUsd(total, total < 1 ? 4 : 2)} live
+    </span>
+  );
+}
+
+function LivePositionAccrued({
+  shares,
+  apr,
+  updatedAt,
+}: {
+  shares: number;
+  apr: number;
+  updatedAt: string;
+}) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const hasYield = shares > 0 && apr > 0;
+
+  useEffect(() => {
+    if (!hasYield) return;
+    const id = setInterval(() => {
+      if (!document.hidden) setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(id);
+  }, [hasYield]);
+
+  const accrued = calcAccrued(shares, apr, updatedAt, nowMs);
+
+  return (
+    <span className="font-mono font-medium text-success tabular-nums">
+      +{fmtUsd(accrued, accrued < 1 ? 5 : 2)}
+    </span>
+  );
+}
+
 export function PortfolioTab({
   data,
   portfolio,
   onManageVault,
   onClearPortfolio,
 }: PortfolioTabProps) {
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [hoveredCoin, setHoveredCoin] = useState<string | null>(null);
 
   const positions = Object.values(portfolio.positions).filter((p) => p.shares > 0);
@@ -39,7 +105,7 @@ export function PortfolioTab({
   const totalUnhedged = positions.reduce((acc, p) => acc + p.unhedgedUsd, 0);
 
   let weightedAprNum = 0;
-  for (const p of positions) {
+  const accruedItems = positions.map((p) => {
     let apr = 0;
     if (p.coin === "yxUSD") {
       apr = Math.max(data.yxUsd.blendedAprPct, 0);
@@ -51,36 +117,11 @@ export function PortfolioTab({
       apr = Math.max(m?.fundingAprPct ?? 0, 0);
     }
     weightedAprNum += p.shares * apr;
-  }
+    return { shares: p.shares, apr, updatedAt: p.updatedAt };
+  });
   const blendedApr = totalDeposited > 0 ? weightedAprNum / totalDeposited : 0;
   const estYearlyYield = (totalDeposited / 2) * (blendedApr / 100);
   const estHourlyYield = estYearlyYield / (365 * 24);
-
-  useEffect(() => {
-    if (positions.length === 0 || estYearlyYield <= 0) return;
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [positions.length, estYearlyYield]);
-
-  const MAX_ELAPSED_SEC = 30 * 24 * 3600;
-  function accruedForPosition(shares: number, apr: number, updatedAt: string): number {
-    if (shares <= 0 || apr <= 0) return 0;
-    const ts = Date.parse(updatedAt);
-    if (!Number.isFinite(ts)) return 0;
-    const elapsedSec = Math.min(MAX_ELAPSED_SEC, Math.max(0, (nowMs - ts) / 1000));
-    const yearlyUsd = (shares / 2) * (apr / 100);
-    return yearlyUsd * (elapsedSec / 31_536_000);
-  }
-
-  const totalAccruedUsd = positions.reduce((acc, p) => {
-    const apr =
-      p.coin === "yxUSD"
-        ? Math.max(data.yxUsd.blendedAprPct, 0)
-        : p.coin.startsWith("arb:")
-          ? Math.max(data.crossVenueArbs.find((x) => x.id === p.coin)?.netSpreadAprPct ?? 0, 0)
-          : Math.max(data.hyperliquid.markets.find((x) => x.coin === p.coin)?.fundingAprPct ?? 0, 0);
-    return acc + accruedForPosition(p.shares, apr, p.updatedAt);
-  }, 0);
 
   return (
     <div className="space-y-4">
@@ -97,11 +138,7 @@ export function PortfolioTab({
             <span>
               {positions.length} active vault{positions.length === 1 ? "" : "s"}
             </span>
-            {totalAccruedUsd > 0 && (
-              <span className="font-mono font-medium text-success tabular-nums">
-                +{fmtUsd(totalAccruedUsd, totalAccruedUsd < 1 ? 4 : 2)} live
-              </span>
-            )}
+            <LiveTotalAccrued items={accruedItems} />
           </div>
         </div>
 
@@ -248,7 +285,6 @@ export function PortfolioTab({
               const receipt = isMeta ? "yxUSD" : isArb ? `yxARB-${pos.symbol}` : `yx${pos.symbol}`;
               const leg1Label = isMeta ? "Allocated" : isArb ? "Long Perp" : "Spot Leg";
               const leg2Label = isMeta ? "Hedged" : isArb ? "Short Perp" : "Short Leg";
-              const posAccrued = accruedForPosition(pos.shares, Math.max(0, apr), pos.updatedAt);
               const highlighted = hoveredCoin === pos.coin;
               return (
                 <div
@@ -308,9 +344,7 @@ export function PortfolioTab({
 
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-fgMuted">Live accrued funding</span>
-                    <span className="font-mono font-medium text-success tabular-nums">
-                      +{fmtUsd(posAccrued, posAccrued < 1 ? 5 : 2)}
-                    </span>
+                    <LivePositionAccrued shares={pos.shares} apr={Math.max(0, apr)} updatedAt={pos.updatedAt} />
                   </div>
 
                   <button

@@ -1,9 +1,34 @@
 param(
-  [Parameter(Mandatory = $true)]
-  [string]$PrivateKey
+  [Parameter(Mandatory = $false)]
+  [string]$PrivateKey = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($PrivateKey)) {
+  if (-not [string]::IsNullOrWhiteSpace($env:PRIVATE_KEY)) {
+    $PrivateKey = $env:PRIVATE_KEY
+  } else {
+    $dotEnvPath = Join-Path $PSScriptRoot ".env"
+    if (Test-Path $dotEnvPath) {
+      foreach ($line in Get-Content $dotEnvPath) {
+        $trimmed = $line.Trim()
+        if ($trimmed -match '^PRIVATE_KEY\s*=\s*(.+)$') {
+          $PrivateKey = $Matches[1].Trim().Trim('"').Trim("'")
+          break
+        }
+      }
+    }
+  }
+}
+
+$PrivateKey = $PrivateKey.Trim()
+if ([string]::IsNullOrWhiteSpace($PrivateKey)) {
+  throw "Missing PRIVATE_KEY. Add PRIVATE_KEY=0x... to contracts/.env or pass -PrivateKey."
+}
+if ($PrivateKey -match '^[0-9a-fA-F]{64}$') {
+  $PrivateKey = "0x$PrivateKey"
+}
 $env:PRIVATE_KEY = $PrivateKey
 
 Write-Host "Deploying YieldX contracts to Elysium Testnet (99801)..." -ForegroundColor Cyan

@@ -391,6 +391,42 @@ export function VaultTab({
   const monthlyYieldUsd = estAnnualYield / 12;
   const spreadVsTbill = displayApr - 4.2;
 
+  // Live entry spread / slippage & funding break-even estimate
+  const estEntryBps = isMetaMode
+    ? 6
+    : activeArb
+      ? 10
+      : activeL2
+        ? Math.max(2, activeL2.spreadBps / 2 + activeL2.slippage100kBps * Math.min(2, depositUsd / 2 / 100_000))
+        : 8;
+  const entryCostUsd = (depositUsd / 2) * (estEntryBps / 10_000);
+  const breakEvenDays = dailyYieldUsd > 0 ? entryCostUsd / dailyYieldUsd : null;
+
+  // Smart Yield Router: suggest top alternative only if >= 2.0% APR better
+  const smartRoute = useMemo(() => {
+    const candidates: Array<{ id: string; label: string; apr: number }> = [];
+    if (!isMetaMode && data.yxUsd.blendedAprPct > 0) {
+      candidates.push({
+        id: "yxUSD",
+        label: "yxUSD Auto",
+        apr: data.yxUsd.blendedAprPct,
+      });
+    }
+    const topArb = data.crossVenueArbs.find((a) => a.minOiUsd >= 250_000);
+    if (topArb && (!activeArb || activeArb.id !== topArb.id)) {
+      candidates.push({
+        id: topArb.id,
+        label: `${topArb.canonicalSymbol} Arb`,
+        apr: topArb.netSpreadAprPct,
+      });
+    }
+    const best = candidates.sort((a, b) => b.apr - a.apr)[0];
+    if (!best) return null;
+    const diff = best.apr - displayApr;
+    if (diff < 2.0) return null;
+    return { ...best, diff };
+  }, [isMetaMode, activeArb, data.yxUsd.blendedAprPct, data.crossVenueArbs, displayApr]);
+
   const spotPnl = Math.round(effectiveLeg * (movePct / 100));
   const shortPnl = -spotPnl;
 
@@ -753,6 +789,23 @@ export function VaultTab({
               <span className="text-fgMuted">Stock price risk</span>
               <span className="font-mono text-fg">$0 · Hedged</span>
             </div>
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-fgMuted">
+                Est. break-even
+                <InfoTooltip
+                  title="Slippage Break-Even"
+                  body="Estimated days of funding required to recover live orderbook entry spread and slippage for your deposit size."
+                />
+              </span>
+              <span className="font-mono text-fg tabular-nums">
+                {breakEvenDays !== null
+                  ? breakEvenDays < 1
+                    ? `${(breakEvenDays * 24).toFixed(1)} hrs`
+                    : `${breakEvenDays.toFixed(1)} days`
+                  : "—"}{" "}
+                <span className="text-[10px] text-fgMuted">(est. {estEntryBps.toFixed(1)} bps)</span>
+              </span>
+            </div>
             {userShares > 0 && (
               <div className="flex items-center justify-between pt-1">
                 <span className="text-fgMuted">Your balance</span>
@@ -762,6 +815,26 @@ export function VaultTab({
               </div>
             )}
           </div>
+
+          {smartRoute && (
+            <button
+              type="button"
+              onClick={() => {
+                onSelectTicker(smartRoute.id);
+                onToast?.(`Switched to ${smartRoute.label} (+${smartRoute.diff.toFixed(1)}% APR)`, "info");
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-xl bg-inset px-3 py-2.5 text-left text-[11px] transition hover:bg-elevated"
+            >
+              <span className="text-fgSecondary">
+                Smart Route:{" "}
+                <strong className="font-medium text-fg">{smartRoute.label}</strong>{" "}
+                <span className="font-mono text-success tabular-nums">
+                  +{smartRoute.diff.toFixed(1)}% APR
+                </span>
+              </span>
+              <span className="shrink-0 font-medium text-fg">Switch →</span>
+            </button>
+          )}
 
           <button
             onClick={() => openReview("DEPOSIT")}
